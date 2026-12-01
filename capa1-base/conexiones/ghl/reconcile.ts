@@ -4,6 +4,7 @@ import { supabaseAdmin } from "@base/conexiones/supabase/admin";
 import { syncAppointments } from "@base/conexiones/ghl/appointments";
 import { listConversationsPage, listConversationsSince, syncConversation } from "@base/conexiones/ghl/conversations";
 import { syncUsers } from "@base/conexiones/ghl/users";
+import { syncLandingNoteCampaigns } from "@base/conexiones/ghl/landing-notes";
 import { listOpportunities, upsertOpportunities } from "@base/conexiones/ghl/opportunities";
 
 /**
@@ -114,12 +115,21 @@ export async function reconcileGhl(hours: number) {
     logError("ghl.reconcile.appointments", error);
   }
 
+  // Campaña real de los leads de landing, leída de su nota (si falla, p. ej. falta un scope, sigue lo demás)
+  let landingNotes = { checked: 0, corrected: 0 };
+  try {
+    landingNotes = await syncLandingNoteCampaigns();
+  } catch (error) {
+    logError("ghl.reconcile.landingNotes", error);
+  }
+
   const backfill = await backfillConversations(deadline);
 
   return {
     contacts: contacts.length,
     users,
     appointments,
+    landingNotes,
     backfill,
     fullSweep,
     opportunities,

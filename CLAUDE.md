@@ -291,6 +291,10 @@ parámetro: `getCampaignOptions(from, to, agentId)`). 2) La 2 solo usa de la 1 t
   oculto con Query Key `utm_id` (= `{{campaign.id}}` en la URL del anuncio). `upsertContacts` lo guarda en
   `contacts.meta_campaign_id`; el anuncio no llega (la dueña no lo necesita), así que `infer_landing_attribution()` elige uno
   DENTRO de esa campaña. Sin ese campo sigue valiendo la regla por etiqueta.
+- **Campaña desde la nota de la landing** (`capa1-base/conexiones/ghl/landing-notes.ts`, migración `landing_note_checked`): en
+  cada `reconcileGhl`, a los contactos con etiqueta `landing vercel` y atribución estimada se les lee UNA vez la nota de GHL
+  (`/contacts/:id/notes`, `utm_id=<campaña>`); si la campaña difiere de la estimada se corrige y el anuncio se vuelve a
+  estimar dentro de ella. Marca `contacts.landing_note_checked_at`.
 - Rango por defecto los primeros 7 días del mes (`EARLY_MONTH_DAYS` en `resolveRange`): últimos 30 días, no "este mes".
 - Los dos reportes muestran en el encabezado (y en el CSV) los NOMBRES de las campañas filtradas (vacío = todas).
 - **Agente asignado después de crear el contacto**: GHL suele asignar (rotación/workflow) segundos DESPUÉS del
