@@ -50,8 +50,11 @@ export async function syncLandingNoteCampaigns(): Promise<{ checked: number; cor
         campaignId ??= n.body ? campaignIdFromNote(n.body) : null;
       }
     } catch (error) {
-      logError("ghl.landingNotes", error, { contact: c.id_ghl }); // se reintenta en la próxima corrida
-      continue;
+      // Contacto borrado en GHL: no hay nota que leer, se marca para no pedirlo en cada corrida
+      if (!(error instanceof Error && /Contact not found/i.test(error.message))) {
+        logError("ghl.landingNotes", error, { contact: c.id_ghl }); // se reintenta en la próxima corrida
+        continue;
+      }
     }
     checked++;
     // Solo campañas de esta cuenta; si coincide con la estimada no hay nada que cambiar
