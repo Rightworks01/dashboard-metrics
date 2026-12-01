@@ -1,4 +1,5 @@
 import { fetchJson } from "@base/conexiones/http";
+import { logInfo } from "@base/conexiones/log";
 import { supabaseAdmin, upsertRows, type Row } from "@base/conexiones/supabase/admin";
 import { graphUrl, metaAccountId, metaRetryable } from "@base/conexiones/meta/client";
 
@@ -38,21 +39,37 @@ function toRow(c: MetaCampaign, syncedAt: string): Row {
  * sync_state.meta_account_timezone y la usa `local_day()` en SQL para agrupar los leads por el mismo día.
  */
 async function syncAccountTimezone(): Promise<string | null> {
-  const acct = await fetchJson<{ timezone_name?: string }>(
-    graphUrl(`act_${metaAccountId()}`, { fields: "timezone_name" }), {}, "Meta ad account", metaRetryable,
+  const acct = await fetchJson<{ timezone_name?: string; timezone_offset_hours_utc?: number }>(
+    graphUrl(`act_${metaAccountId()}`, { fields: "timezone_name,timezone_offset_hours_utc" }), {}, "Meta ad account", metaRetryable,
   );
-  const tz = acct.timezone_name ?? null;
+  const tz = accountZone(acct.timezone_name ?? null, acct.timezone_offset_hours_utc);
   if (!tz) return null;
   try {
     new Intl.DateTimeFormat("en-US", { timeZone: tz }); // valida que sea una zona IANA
   } catch {
     return null;
   }
+  if (tz !== acct.timezone_name) {
+    logInfo("meta.accountTimezone.corrected", { name: acct.timezone_name ?? null, offset: acct.timezone_offset_hours_utc ?? null, used: tz });
+  }
   const { error } = await supabaseAdmin()
     .from("sync_state")
     .upsert({ key: "meta_account_timezone", value: tz, updated_at: new Date().toISOString() });
   if (error) throw new Error(`sync_state meta_account_timezone: ${error.message}`);
   return tz;
+}
+
+/**
+ * Zona a guardar. Las zonas "Etc/GMT±N" tienen el signo AL REVÉS en IANA/Postgres ("Etc/GMT-5" = UTC+5), y Meta
+ * puede nombrar así una cuenta en UTC-5: con el nombre solo, los días saldrían corridos 10 horas. Para esas zonas
+ * manda el desfase real que da Meta (`timezone_offset_hours_utc`); las zonas con región (America/…) se usan tal cual.
+ */
+export function accountZone(name: string | null, offsetHours: number | undefined): string | null {
+  if (name && !/^Etc\/GMT[+-]\d+$/.test(name)) return name;
+  if (typeof offsetHours === "number" && Number.isInteger(offsetHours) && Math.abs(offsetHours) <= 14) {
+    return offsetHours === 0 ? "UTC" : `Etc/GMT${offsetHours < 0 ? "+" : "-"}${Math.abs(offsetHours)}`;
+  }
+  return name;
 }
 
 /** Copia nombre y estado de las campañas de la cuenta a `meta_campaigns` (y la zona horaria de la cuenta). */
