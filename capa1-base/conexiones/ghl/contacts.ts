@@ -122,7 +122,7 @@ function contactName(c: GhlContact): string | null {
   return full || null;
 }
 
-type ContactRef = { id: string; id_ghl: string; meta_ad_id: string | null };
+type ContactRef = { id: string; id_ghl: string; meta_ad_id: string | null; attribution_inferred: boolean };
 
 async function selectContacts(ghlIds: string[]): Promise<ContactRef[]> {
   const out: ContactRef[] = [];
@@ -130,7 +130,7 @@ async function selectContacts(ghlIds: string[]): Promise<ContactRef[]> {
   for (let i = 0; i < ghlIds.length; i += 150) {
     const { data, error } = await supabaseAdmin()
       .from("contacts")
-      .select("id, id_ghl, meta_ad_id")
+      .select("id, id_ghl, meta_ad_id, attribution_inferred")
       .in("id_ghl", ghlIds.slice(i, i + 150))
       .returns<ContactRef[]>();
     if (error) throw new Error(`select contacts: ${error.message}`);
@@ -146,6 +146,8 @@ export async function upsertContacts(contacts: GhlContact[]): Promise<Map<string
   // Atribución first-touch: si ya hay meta_ad_id guardado, no se vuelve a escribir.
   const existing = await selectContacts(contacts.map((c) => c.id));
   const attributed = new Set(existing.filter((c) => c.meta_ad_id).map((c) => c.id_ghl));
+  // Atribución estimada (leads de landing, `infer_landing_attribution`): se conserva salvo que GHL traiga la real.
+  const inferred = new Set(existing.filter((c) => c.meta_ad_id && c.attribution_inferred).map((c) => c.id_ghl));
   const syncedAt = new Date().toISOString();
   const stateFields = await resolveStateFieldIds();
 
@@ -167,8 +169,10 @@ export async function upsertContacts(contacts: GhlContact[]): Promise<Map<string
       phone: c.phone?.trim() || null,
       synced_at: syncedAt,
     };
-    if (attributed.has(c.id)) keepAttribution.push(base);
-    else withAttribution.push({ ...base, ...metaAttribution(c) });
+    const real = metaAttribution(c);
+    const replaceInferred = inferred.has(c.id) && !!real.meta_ad_id;
+    if (attributed.has(c.id) && !replaceInferred) keepAttribution.push(base);
+    else withAttribution.push({ ...base, ...real, attribution_inferred: false });
   }
   // Dos llamadas separadas para que cada lote tenga las mismas columnas (ver upsertRows)
   await upsertRows("contacts", keepAttribution, "id_ghl");

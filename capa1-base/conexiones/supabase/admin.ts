@@ -34,7 +34,13 @@ export async function upsertRows(table: string, rows: Row[], onConflict: string,
   }
 }
 
+/**
+ * Recalcula las métricas. Antes, la atribución estimada de los leads de landing (`infer_landing_attribution`,
+ * migración `landing_attribution`): si falla, se registra y las métricas se refrescan igual.
+ */
 export async function refreshMetrics(): Promise<void> {
+  const inferred = await supabaseAdmin().rpc("infer_landing_attribution");
+  if (inferred.error) console.error(JSON.stringify({ level: "error", scope: "metrics.inferLanding", message: inferred.error.message }));
   const { error } = await supabaseAdmin().rpc("refresh_metrics_creatives_daily");
   if (error) throw new Error(`refresh_metrics_creatives_daily: ${error.message}`);
 }

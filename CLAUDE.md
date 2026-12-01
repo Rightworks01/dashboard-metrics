@@ -279,6 +279,14 @@ parámetro: `getCampaignOptions(from, to, agentId)`). 2) La 2 solo usa de la 1 t
   Valores por defecto de las pestañas por línea (distintos del resto): sin `?camp` = TODAS las campañas de la línea (activas y
   pausadas); sin `?from` = desde el día en que arrancó la más antigua de las campañas que se ven (`campaignStartDay`) hasta
   hoy. El menú no pasa `?from&to&camp` hacia ni desde `/leads/<línea>` (`sidebar.tsx`).
+- **Atribución ESTIMADA de leads de landing** (migración `landing_attribution`, aprobada por la dueña; excepción a la regla 6
+  mientras la landing no reenvíe los UTM): contacto sin `meta_ad_id` con etiqueta `landing vercel` → `infer_landing_attribution()`
+  (la llama `refreshMetrics()` antes de refrescar la vista) lo asigna a un anuncio de una campaña cuyo nombre diga
+  "website" o "landing" con datos ese día, repartiendo según los leads que Meta reportó por anuncio. Marca
+  `contacts.attribution_inferred = true`; si GHL trae después la atribución real, esa la reemplaza (`upsertContacts`). El
+  anuncio exacto es aproximado; la campaña y el día cuadran con Meta. Arreglo de fondo: parámetros de URL en los anuncios
+  (`utm_campaign={{campaign.id}}&utm_content={{ad.id}}`) y que la landing los pase a GHL.
+- Rango por defecto los primeros 7 días del mes (`EARLY_MONTH_DAYS` en `resolveRange`): últimos 30 días, no "este mes".
 - Los dos reportes muestran en el encabezado (y en el CSV) los NOMBRES de las campañas filtradas (vacío = todas).
 - **Agente asignado después de crear el contacto**: GHL suele asignar (rotación/workflow) segundos DESPUÉS del
   ContactCreate, así que el webhook lo guardaba sin agente. Ahora `handleGhlEvent` (`capa1-base/conexiones/ghl/webhook.ts`)

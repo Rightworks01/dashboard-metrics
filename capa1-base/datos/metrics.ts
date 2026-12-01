@@ -4,7 +4,7 @@ import { logError } from "@base/conexiones/log";
 import { supabaseServer } from "@base/conexiones/supabase/server";
 import { toStateCode, US_STATES } from "@base/util/us-states";
 import { viewerToday } from "@base/util/viewer-zone";
-import type { CampaignScope } from "@base/util/rangos";
+import { shiftDays as shiftDay, type CampaignScope } from "@base/util/rangos";
 
 // Puros (sin base de datos), en util/ para que la Capa 2 también los use; se re-exportan por comodidad.
 export type { CampaignScope } from "@base/util/rangos";
@@ -177,13 +177,18 @@ export async function getLeadsByState(
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
+/** Hasta este día del mes (incluido) el rango por defecto es "últimos 30 días" en vez de "este mes". */
+const EARLY_MONTH_DAYS = 7;
+
 /**
- * Rango por defecto: el mes en curso (día 1 → hoy, con "hoy" en la zona de quien mira). Invierte
- * from/to si vienen al revés.
+ * Rango por defecto: el mes en curso (día 1 → hoy, con "hoy" en la zona de quien mira); los primeros
+ * EARLY_MONTH_DAYS días del mes, los últimos 30 días. Invierte from/to si vienen al revés.
  */
 export async function resolveRange(from?: string, to?: string): Promise<{ from: string; to: string }> {
   const defaultTo = await viewerToday();
-  const defaultFrom = `${defaultTo.slice(0, 7)}-01`;
+  // Los primeros días del mes "este mes" casi no tiene datos: se abre con los últimos 30 días.
+  const earlyMonth = Number(defaultTo.slice(8, 10)) <= EARLY_MONTH_DAYS;
+  const defaultFrom = earlyMonth ? shiftDay(defaultTo, -29) : `${defaultTo.slice(0, 7)}-01`;
   const f = from && DATE_RE.test(from) ? from : defaultFrom;
   const t = to && DATE_RE.test(to) ? to : defaultTo;
   return f <= t ? { from: f, to: t } : { from: t, to: f };
