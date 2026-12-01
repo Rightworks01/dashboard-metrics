@@ -1,5 +1,6 @@
 import { fetchJson } from "@base/conexiones/http";
-import { logInfo } from "@base/conexiones/log";
+import { logError, logInfo } from "@base/conexiones/log";
+import { syncMetaForms } from "@base/conexiones/meta/forms";
 import { supabaseAdmin, upsertRows, type Row } from "@base/conexiones/supabase/admin";
 import { graphUrl, metaAccountId, metaRetryable } from "@base/conexiones/meta/client";
 
@@ -84,6 +85,11 @@ export async function syncMetaCampaigns(): Promise<{ campaigns: number; timezone
   }
   await upsertRows("meta_campaigns", rows, "id");
   const timezone = await syncAccountTimezone();
+  try {
+    await syncMetaForms(); // formulario de cada anuncio (Audiencia); si falla no tumba lo demás
+  } catch (error) {
+    logError("meta.forms", error);
+  }
   return { campaigns: rows.length, timezone };
 }
 

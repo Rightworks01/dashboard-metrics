@@ -4,6 +4,7 @@ import { supabaseAdmin } from "@base/conexiones/supabase/admin";
 import { syncAppointments } from "@base/conexiones/ghl/appointments";
 import { listConversationsPage, listConversationsSince, syncConversation } from "@base/conexiones/ghl/conversations";
 import { syncUsers } from "@base/conexiones/ghl/users";
+import { syncGhlSubmissions } from "@base/conexiones/ghl/submissions";
 import { syncLandingNoteCampaigns } from "@base/conexiones/ghl/landing-notes";
 import { listOpportunities, upsertOpportunities } from "@base/conexiones/ghl/opportunities";
 
@@ -126,6 +127,14 @@ export async function reconcileGhl(hours: number) {
     logError("ghl.reconcile.landingNotes", error);
   }
 
+  // Qué survey / formulario de GHL llenó cada contacto (Audiencia)
+  let submissions = { forms: 0, contacts: 0 };
+  try {
+    submissions = await syncGhlSubmissions();
+  } catch (error) {
+    logError("ghl.reconcile.submissions", error);
+  }
+
   const backfill = await backfillConversations(deadline);
 
   return {
@@ -133,6 +142,7 @@ export async function reconcileGhl(hours: number) {
     users,
     appointments,
     landingNotes,
+    submissions,
     backfill,
     fullSweep,
     opportunities,

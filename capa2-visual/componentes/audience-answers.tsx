@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { fmtDuration, fmtInt, fmtPct, titleCase } from "@base/util/format";
-import type { QuestionStats, FieldAnswer } from "@base/datos/lead-fields";
+import type { FormStats, FieldAnswer } from "@base/datos/lead-fields";
 
 /** Barras horizontales simples: una fila por valor, con cuenta y % del total. */
 export function CountBars({ rows, total, empty }: { rows: { label: string; count: number; href?: string }[]; total: number; empty: string }) {
@@ -26,21 +26,29 @@ export function CountBars({ rows, total, empty }: { rows: { label: string; count
   );
 }
 
-/** Una tarjeta por pregunta del formulario: cuántos la respondieron y qué contestaron. */
-export function QuestionCards({ stats, totalLeads }: { stats: QuestionStats[]; totalLeads: number }) {
-  if (stats.length === 0) {
-    return <p className="text-sm text-ink-3">Todavía no hay respuestas guardadas para estos leads. Si acabas de activar esta sección, pulsa «GHL» en el menú para traerlas.</p>;
+/** Por formulario: una tarjeta por pregunta, con cuántos la respondieron y qué contestaron. */
+export function QuestionCards({ forms }: { forms: FormStats[] }) {
+  if (forms.every((f) => f.questions.length === 0)) {
+    return <p className="text-sm text-ink-3">Todavía no hay respuestas guardadas para estos leads. Si acabas de activar esta sección, pulsa «GHL» y «Meta» en el menú para traerlas.</p>;
   }
   return (
-    <div className="grid gap-4 md:grid-cols-2">
-      {stats.map((q) => (
-        <div key={q.fieldId} className="rounded-xl border border-line bg-surface p-4">
-          <h3 className="text-sm font-medium text-ink">{q.question}</h3>
-          <p className="mb-3 mt-0.5 text-xs text-ink-3">{fmtInt(q.responses)} de {fmtInt(totalLeads)} leads lo llenaron</p>
-          {q.freeText
-            ? <p className="text-sm text-ink-3">Texto libre: casi cada lead escribió algo distinto. Míralo por lead en la tabla de abajo.</p>
-            : <CountBars total={q.responses} empty="Sin respuestas."
-                rows={[...q.top.map((t) => ({ label: t.answer, count: t.count })), ...(q.others > 0 ? [{ label: "Otras respuestas", count: q.others }] : [])]} />}
+    <div className="space-y-6">
+      {forms.filter((f) => f.questions.length > 0).map((f) => (
+        <div key={f.label}>
+          <h3 className="text-sm font-semibold text-ink">{f.label}</h3>
+          <p className="mb-3 mt-0.5 text-xs text-ink-3">{fmtInt(f.leads)} {f.leads === 1 ? "lead" : "leads"}</p>
+          <div className="grid gap-4 md:grid-cols-2">
+            {f.questions.map((q) => (
+              <div key={q.fieldId} className="rounded-xl border border-line bg-surface p-4">
+                <h4 className="text-sm font-medium text-ink">{q.question}</h4>
+                <p className="mb-3 mt-0.5 text-xs text-ink-3">{fmtInt(q.responses)} de {fmtInt(f.leads)} lo llenaron</p>
+                {q.freeText
+                  ? <p className="text-sm text-ink-3">Texto libre: casi cada lead escribió algo distinto. Míralo por lead en la tabla de abajo.</p>
+                  : <CountBars total={q.responses} empty="Sin respuestas."
+                      rows={[...q.top.map((t) => ({ label: t.answer, count: t.count })), ...(q.others > 0 ? [{ label: "Otras respuestas", count: q.others }] : [])]} />}
+              </div>
+            ))}
+          </div>
         </div>
       ))}
     </div>
@@ -48,7 +56,7 @@ export function QuestionCards({ stats, totalLeads }: { stats: QuestionStats[]; t
 }
 
 export type LeadAnswerRow = {
-  id: string; name: string | null; href: string; campaign: string | null; stage: string | null;
+  id: string; name: string | null; href: string; campaign: string | null; source: string; stage: string | null;
   firstContactMs: number | null; responded: boolean; hasCita: boolean; won: boolean; answers: FieldAnswer[];
 };
 
@@ -86,6 +94,7 @@ export function LeadAnswersTable({ rows }: { rows: LeadAnswerRow[] }) {
               <td className="px-5 py-3">
                 <Link href={r.href} className="font-medium text-accent hover:underline">{r.name ? titleCase(r.name) : "Sin nombre"}</Link>
                 {r.campaign && <div className="mt-0.5 max-w-56 truncate text-xs text-ink-3" title={r.campaign}>{r.campaign}</div>}
+                <div className="mt-0.5 max-w-56 truncate text-xs text-ink-3" title={r.source}>{r.source}</div>
               </td>
               <td className="whitespace-nowrap px-3 py-3">
                 <span className={`${pill} ${r.won ? "bg-good/15 text-good" : "bg-surface-2 text-ink-2"}`}>{r.stage ?? "Sin oportunidad"}</span>

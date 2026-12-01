@@ -5,7 +5,7 @@ import { Card, ErrorNote, Kpi, PageHeader } from "@visual/componentes/ui";
 import { CountBars, FOLLOWUP_LEGEND, LeadAnswersTable, QuestionCards, type LeadAnswerRow } from "@visual/componentes/audience-answers";
 import { fmtDuration, fmtInt, fmtPct } from "@base/util/format";
 import { getLeads } from "@base/datos/leads";
-import { getLeadAnswers, questionStats } from "@base/datos/lead-fields";
+import { formLabel, formStats, getLeadAnswers } from "@base/datos/lead-fields";
 import { firstContactMs } from "@base/util/leads-util";
 import { logError } from "@base/conexiones/log";
 import { getCampaignOptions, getLeadsByState, campQuery, resolveCampaignScope, resolveRange } from "@base/datos/metrics";
@@ -28,7 +28,7 @@ export default async function AudienciaPage({ searchParams }: { searchParams: Se
       getLeads({ from, to, campaigns: camps, filter: "todos" }),
     ]);
     const answers = await getLeadAnswers(leads.map((l) => l.id));
-    const questions = questionStats(answers);
+    const forms = formStats(answers);
     const range = `from=${from}&to=${to}${campQuery(scope)}`;
 
     // Contactabilidad y etapa actual de los mismos leads
@@ -45,7 +45,7 @@ export default async function AudienciaPage({ searchParams }: { searchParams: Se
     const rows: LeadAnswerRow[] = leads.slice(0, ROWS).map((l) => ({
       id: l.id, name: l.name, href: `/leads?${range}&lead=${l.id}`, campaign: l.campaign_name, stage: l.stage,
       firstContactMs: firstContactMs(l), responded: l.responded, hasCita: l.has_cita, won: l.opp_status === "won",
-      answers: answers.get(l.id) ?? [],
+      source: formLabel(answers.get(l.id)?.form ?? null), answers: answers.get(l.id)?.answers ?? [],
     }));
     const header = <PageHeader title="Audiencia" from={from} to={to} path="/audiencia" scope={scope} options={options} />;
     return (
@@ -83,8 +83,8 @@ export default async function AudienciaPage({ searchParams }: { searchParams: Se
             <CountBars rows={stages} total={total} empty="Sin leads en este rango." />
           </Card>
           <Card title="Qué respondieron en el formulario" className="xl:col-span-3"
-            subtitle="Campos que llenó el lead, venga de un formulario de Facebook o de la landing. Una tarjeta por pregunta.">
-            <QuestionCards stats={questions} totalLeads={total} />
+            subtitle="Solo los campos del formulario que llenó cada lead, separados por formulario (Facebook o survey de la landing).">
+            <QuestionCards forms={forms} />
           </Card>
         </section>
 

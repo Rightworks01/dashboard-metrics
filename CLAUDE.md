@@ -302,6 +302,14 @@ parámetro: `getCampaignOptions(from, to, agentId)`). 2) La 2 solo usa de la 1 t
   una tarjeta por pregunta (texto libre no se cuenta) y tabla "Lead por lead" (etapa, seguimiento, respuestas; 200 filas).
   Seguimiento por tiempo al 1er contacto HUMANO: rápido ≤ 5 min, a tiempo ≤ 1 h, tardío > 1 h, sin seguimiento.
   Primera carga: barrido completo de contactos en `reconcileGhl` (`sync_state.contact_fields_sweep_done`).
+- **Audiencia muestra SOLO los campos del formulario que llenó cada lead** (migración `lead_forms`): `lead_forms` (id
+  `survey:<id>` / `form:<id>` / `fb:<id>`, `field_ids` = custom fields de GHL del formulario), `meta_ad_forms` (anuncio →
+  formulario instantáneo) y `contacts.form_id`. GHL: `syncGhlSubmissions` (`capa1-base/conexiones/ghl/submissions.ts`, en
+  `reconcileGhl`; `/surveys/submissions` y `/forms/submissions`, scopes `surveys.readonly` / `forms.readonly`; los campos salen
+  de las claves de `others`). Facebook: `syncMetaForms` (`capa1-base/conexiones/meta/forms.ts`, al final de `syncMetaCampaigns`;
+  formulario del creativo + `questions` con el token de la página; cada pregunta se empareja con el custom field del mismo
+  nombre o clave). `getLeadAnswers` filtra por el formulario del lead; si no se conocen sus campos, los deduce (los que llenó
+  ≥ la mitad de ese origen y no son de otro formulario). Las tarjetas por pregunta van agrupadas por formulario (`formStats`).
 - Rango por defecto los primeros 7 días del mes (`EARLY_MONTH_DAYS` en `resolveRange`): últimos 30 días, no "este mes".
 - Los dos reportes muestran en el encabezado (y en el CSV) los NOMBRES de las campañas filtradas (vacío = todas).
 - **Agente asignado después de crear el contacto**: GHL suele asignar (rotación/workflow) segundos DESPUÉS del

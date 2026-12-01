@@ -9,28 +9,81 @@ export type FieldAnswer = { fieldId: string; question: string; answer: string };
 // Campos que no son respuestas del lead (ya se muestran en otro lado o son internos del dashboard)
 const HIDDEN = new Set(["estado", "states", "state", "meta campaign id", "utm_id", "utm id"]);
 
-/** Respuestas por lead (id del contacto → lista en el orden del catálogo). Solo campos con valor y con nombre. */
-export async function getLeadAnswers(contactIds: string[]): Promise<Map<string, FieldAnswer[]>> {
-  const out = new Map<string, FieldAnswer[]>();
+export type LeadForm = { id: string; name: string; source: "facebook" | "ghl_survey" | "ghl_form" | "desconocido" };
+export type LeadAnswers = { form: LeadForm | null; answers: FieldAnswer[] };
+
+const SOURCE_LABEL: Record<LeadForm["source"], string> = {
+  facebook: "Formulario de Facebook", ghl_survey: "Survey de la landing", ghl_form: "Formulario de GHL", desconocido: "Formulario no identificado",
+};
+export const formLabel = (f: LeadForm | null): string => (f ? (f.source === "desconocido" ? SOURCE_LABEL.desconocido : `${SOURCE_LABEL[f.source]} · ${f.name}`) : SOURCE_LABEL.desconocido);
+
+type ContactRow = {
+  id: string; custom_fields: Record<string, unknown> | null; form_id: string | null;
+  meta_ad_id: string | null; meta_campaign_id: string | null; attribution_inferred: boolean;
+};
+type FormRow = { id: string; source: string; name: string; field_ids: string[] };
+
+/**
+ * Lo que llenó cada lead (id del contacto → formulario + respuestas). Solo los campos del formulario que ese lead
+ * envió: survey / formulario de GHL (`contacts.form_id`, de los envíos) o formulario instantáneo de Facebook (por su
+ * anuncio, `meta_ad_forms`). Si del formulario no se conocen los campos, se deducen: los que llenó al menos la
+ * mitad de los leads de ese mismo origen y que no pertenecen a otro formulario.
+ */
+export async function getLeadAnswers(contactIds: string[]): Promise<Map<string, LeadAnswers>> {
+  const out = new Map<string, LeadAnswers>();
   if (contactIds.length === 0) return out;
   const supabase = await supabaseServer();
-  const { data: catalog, error: catError } = await supabase.from("crm_custom_fields").select("id, name").order("name");
-  if (catError) throw new Error(`crm_custom_fields: ${catError.message}`);
-  const names = new Map(((catalog ?? []) as { id: string; name: string }[])
+  const [catalog, formsRes, adFormsRes] = await Promise.all([
+    supabase.from("crm_custom_fields").select("id, name").order("name"),
+    supabase.from("lead_forms").select("id, source, name, field_ids"),
+    supabase.from("meta_ad_forms").select("ad_id, form_id"),
+  ]);
+  if (catalog.error) throw new Error(`crm_custom_fields: ${catalog.error.message}`);
+  if (formsRes.error) throw new Error(`lead_forms: ${formsRes.error.message}`);
+  if (adFormsRes.error) throw new Error(`meta_ad_forms: ${adFormsRes.error.message}`);
+  const names = new Map(((catalog.data ?? []) as { id: string; name: string }[])
     .filter((f) => !HIDDEN.has(f.name.trim().toLowerCase()))
     .map((f) => [f.id, f.name.trim()]));
+  const forms = new Map(((formsRes.data ?? []) as FormRow[]).map((f) => [f.id, f]));
+  const adForm = new Map(((adFormsRes.data ?? []) as { ad_id: string; form_id: string }[]).map((a) => [a.ad_id, `fb:${a.form_id}`]));
+  const inSomeForm = new Set([...forms.values()].flatMap((f) => f.field_ids));
 
+  const contacts: ContactRow[] = [];
   // lotes pequeños: `.in()` va en la URL
   for (let i = 0; i < contactIds.length; i += 150) {
-    const { data, error } = await supabase.from("contacts").select("id, custom_fields").in("id", contactIds.slice(i, i + 150));
+    const { data, error } = await supabase.from("contacts")
+      .select("id, custom_fields, form_id, meta_ad_id, meta_campaign_id, attribution_inferred").in("id", contactIds.slice(i, i + 150));
     if (error) throw new Error(`contacts.custom_fields: ${error.message}`);
-    for (const row of (data ?? []) as { id: string; custom_fields: Record<string, unknown> | null }[]) {
-      const answers: FieldAnswer[] = [];
-      for (const [fieldId, question] of names) {
-        const value = row.custom_fields?.[fieldId];
-        if (typeof value === "string" && value.trim()) answers.push({ fieldId, question, answer: value.trim() });
-      }
-      out.set(row.id, answers);
+    contacts.push(...((data ?? []) as ContactRow[]));
+  }
+
+  // Origen de cada lead: el formulario de GHL que envió; si no, el de Facebook de su anuncio (salvo que el anuncio
+  // sea estimado, como en los leads de landing); si no, "desconocido" agrupado por campaña.
+  const originOf = (c: ContactRow): string =>
+    c.form_id ?? (!c.attribution_inferred && c.meta_ad_id ? adForm.get(c.meta_ad_id) : undefined) ?? `?:${c.meta_campaign_id ?? ""}`;
+  const filled = (c: ContactRow): string[] =>
+    [...names.keys()].filter((id) => { const v = c.custom_fields?.[id]; return typeof v === "string" && v.trim() !== ""; });
+
+  const groups = new Map<string, ContactRow[]>();
+  for (const c of contacts) groups.set(originOf(c), [...(groups.get(originOf(c)) ?? []), c]);
+
+  for (const [origin, members] of groups) {
+    const form = forms.get(origin);
+    let fields = new Set((form?.field_ids ?? []).filter((id) => names.has(id)));
+    if (fields.size === 0) {
+      // Campos no conocidos: se deducen de lo que llenó la mayoría de este origen
+      const counts = new Map<string, number>();
+      for (const c of members) for (const id of filled(c)) counts.set(id, (counts.get(id) ?? 0) + 1);
+      const min = Math.max(1, Math.ceil(members.length / 2));
+      fields = new Set([...counts.entries()].filter(([id, n]) => n >= min && !inSomeForm.has(id)).map(([id]) => id));
+    }
+    const info: LeadForm | null = form
+      ? { id: form.id, name: form.name, source: (form.source in SOURCE_LABEL ? form.source : "desconocido") as LeadForm["source"] }
+      : { id: origin, name: "", source: "desconocido" };
+    for (const c of members) {
+      const answers = filled(c).filter((id) => fields.has(id))
+        .map((id) => ({ fieldId: id, question: names.get(id)!, answer: String(c.custom_fields![id]).trim() }));
+      out.set(c.id, { form: info, answers });
     }
   }
   return out;
@@ -43,25 +96,34 @@ export type QuestionStats = {
   others: number; // respuestas fuera de `top`
   freeText: boolean;
 };
+export type FormStats = { form: LeadForm | null; label: string; leads: number; questions: QuestionStats[] };
 
 const TOP_ANSWERS = 6;
 
-/** Por pregunta: cuántos la llenaron y qué respondieron. De más a menos respondida. */
-export function questionStats(answersByLead: Map<string, FieldAnswer[]>): QuestionStats[] {
-  const byField = new Map<string, { question: string; counts: Map<string, number>; responses: number }>();
-  for (const answers of answersByLead.values()) {
+/** Por formulario y pregunta: cuántos la llenaron y qué respondieron. Formularios de más a menos leads. */
+export function formStats(answersByLead: Map<string, LeadAnswers>): FormStats[] {
+  const byForm = new Map<string, { form: LeadForm | null; label: string; leads: number;
+    fields: Map<string, { question: string; counts: Map<string, number>; responses: number }> }>();
+  for (const { form, answers } of answersByLead.values()) {
+    const label = formLabel(form);
+    const g = byForm.get(label) ?? { form, label, leads: 0, fields: new Map() };
+    g.leads++;
     for (const a of answers) {
-      const f = byField.get(a.fieldId) ?? { question: a.question, counts: new Map<string, number>(), responses: 0 };
+      const f = g.fields.get(a.fieldId) ?? { question: a.question, counts: new Map<string, number>(), responses: 0 };
       f.responses++;
       f.counts.set(a.answer, (f.counts.get(a.answer) ?? 0) + 1);
-      byField.set(a.fieldId, f);
+      g.fields.set(a.fieldId, f);
     }
+    byForm.set(label, g);
   }
-  return [...byField.entries()].map(([fieldId, f]) => {
-    // Texto libre: casi cada lead escribió algo distinto (nombres, comentarios); no tiene sentido contarlo
-    const freeText = f.counts.size > TOP_ANSWERS && f.counts.size > f.responses * 0.6;
-    const sorted = [...f.counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
-    const top = freeText ? [] : sorted.slice(0, TOP_ANSWERS).map(([answer, count]) => ({ answer, count }));
-    return { fieldId, question: f.question, responses: f.responses, top, others: f.responses - top.reduce((s, t) => s + t.count, 0), freeText };
-  }).sort((a, b) => b.responses - a.responses || a.question.localeCompare(b.question));
+  return [...byForm.values()].map((g) => ({
+    form: g.form, label: g.label, leads: g.leads,
+    questions: [...g.fields.entries()].map(([fieldId, f]) => {
+      // Texto libre: casi cada lead escribió algo distinto (nombres, comentarios); no tiene sentido contarlo
+      const freeText = f.counts.size > TOP_ANSWERS && f.counts.size > f.responses * 0.6;
+      const sorted = [...f.counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+      const top = freeText ? [] : sorted.slice(0, TOP_ANSWERS).map(([answer, count]) => ({ answer, count }));
+      return { fieldId, question: f.question, responses: f.responses, top, others: f.responses - top.reduce((s2, t) => s2 + t.count, 0), freeText };
+    }).sort((a, b) => b.responses - a.responses || a.question.localeCompare(b.question)),
+  })).sort((a, b) => b.leads - a.leads);
 }
