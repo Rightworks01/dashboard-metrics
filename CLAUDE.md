@@ -286,6 +286,11 @@ parámetro: `getCampaignOptions(from, to, agentId)`). 2) La 2 solo usa de la 1 t
   `contacts.attribution_inferred = true`; si GHL trae después la atribución real, esa la reemplaza (`upsertContacts`). El
   anuncio exacto es aproximado; la campaña y el día cuadran con Meta. Arreglo de fondo: parámetros de URL en los anuncios
   (`utm_campaign={{campaign.id}}&utm_content={{ad.id}}`) y que la landing los pase a GHL.
+- **Campaña real de los leads de landing** (migración `landing_campaign_field`): custom field de GHL "Meta Campaign ID"
+  (clave `contact.meta_campaign_id`; también vale `utm_id`; o `GHL_CAMPAIGN_CUSTOM_FIELD_ID`), que el Survey llena como campo
+  oculto con Query Key `utm_id` (= `{{campaign.id}}` en la URL del anuncio). `upsertContacts` lo guarda en
+  `contacts.meta_campaign_id`; el anuncio no llega (la dueña no lo necesita), así que `infer_landing_attribution()` elige uno
+  DENTRO de esa campaña. Sin ese campo sigue valiendo la regla por etiqueta.
 - Rango por defecto los primeros 7 días del mes (`EARLY_MONTH_DAYS` en `resolveRange`): últimos 30 días, no "este mes".
 - Los dos reportes muestran en el encabezado (y en el CSV) los NOMBRES de las campañas filtradas (vacío = todas).
 - **Agente asignado después de crear el contacto**: GHL suele asignar (rotación/workflow) segundos DESPUÉS del

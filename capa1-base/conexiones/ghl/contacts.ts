@@ -34,7 +34,7 @@ export async function searchContactsUpdatedSince(sinceIso: string | null): Promi
  * lead (formulario instantáneo, click-to-WhatsApp, landing con UTMs). El fallback a
  * utmContent solo vale si los anuncios usan utm_content={{ad.id}}.
  */
-function metaAttribution(contact: GhlContact): Row {
+function metaAttribution(contact: GhlContact, campaignFieldId: string | null = null): Row {
   const source = contact.attributionSource ?? {};
   const str = (key: string): string | null => {
     const value = source[key];
@@ -42,7 +42,7 @@ function metaAttribution(contact: GhlContact): Row {
   };
   return {
     meta_ad_id: str("adId") ?? str("utmContent"),
-    meta_campaign_id: str("campaignId") ?? str("utmCampaignId"),
+    meta_campaign_id: str("campaignId") ?? str("utmCampaignId") ?? campaignFromField(contact, campaignFieldId),
     meta_adset_id: str("adSetId") ?? str("adGroupId"),
   };
 }
@@ -55,6 +55,18 @@ const STATE_FIELD_NAMES = ["estado", "states", "state"]; // orden = prioridad
 
 let stateFieldIds: Promise<string[]> | null = null;
 
+// Custom field donde la landing guarda el ID de la campaña de Meta (parámetro utm_id de la URL del anuncio).
+// Se busca por nombre visible o por clave; GHL_CAMPAIGN_CUSTOM_FIELD_ID lo fija a mano.
+const CAMPAIGN_FIELD_NAMES = ["meta campaign id", "meta_campaign_id", "utm_id", "utm id"];
+let campaignFieldId: string | null = process.env.GHL_CAMPAIGN_CUSTOM_FIELD_ID?.trim() || null;
+
+/** ID de campaña de Meta escrito por la landing en su custom field (solo si es un ID numérico). */
+function campaignFromField(contact: GhlContact, fieldId: string | null): string | null {
+  if (!fieldId) return null;
+  const value = fieldText(contact.customFields?.find((f) => f.id === fieldId)?.value);
+  return value && /^\d{6,}$/.test(value) ? value : null;
+}
+
 export function resolveStateFieldIds(): Promise<string[]> {
   const fromEnv = process.env.GHL_STATE_CUSTOM_FIELD_ID;
   if (fromEnv) return Promise.resolve(fromEnv.split(",").map((s) => s.trim()).filter(Boolean));
@@ -66,6 +78,11 @@ export function resolveStateFieldIds(): Promise<string[]> {
       const key = (f: GhlCustomField) =>
         [f.name?.trim().toLowerCase(), f.fieldKey?.trim().toLowerCase().replace(/^contact\./, "")]
           .find((k): k is string => !!k && STATE_FIELD_NAMES.includes(k)) ?? "";
+      if (!campaignFieldId) {
+        const names = (f: GhlCustomField) => [f.name?.trim().toLowerCase(), f.fieldKey?.trim().toLowerCase().replace(/^contact\./, "")];
+        campaignFieldId = res.customFields.find((f) => names(f).some((k) => !!k && CAMPAIGN_FIELD_NAMES.includes(k)))?.id ?? null;
+        if (campaignFieldId) logInfo("ghl.campaignField", { id: campaignFieldId });
+      }
       const fields = res.customFields
         .filter((f) => key(f) !== "")
         .sort((a, b) => STATE_FIELD_NAMES.indexOf(key(a)) - STATE_FIELD_NAMES.indexOf(key(b)));
@@ -122,7 +139,7 @@ function contactName(c: GhlContact): string | null {
   return full || null;
 }
 
-type ContactRef = { id: string; id_ghl: string; meta_ad_id: string | null; attribution_inferred: boolean };
+type ContactRef = { id: string; id_ghl: string; meta_ad_id: string | null; meta_campaign_id: string | null; attribution_inferred: boolean };
 
 async function selectContacts(ghlIds: string[]): Promise<ContactRef[]> {
   const out: ContactRef[] = [];
@@ -130,7 +147,7 @@ async function selectContacts(ghlIds: string[]): Promise<ContactRef[]> {
   for (let i = 0; i < ghlIds.length; i += 150) {
     const { data, error } = await supabaseAdmin()
       .from("contacts")
-      .select("id, id_ghl, meta_ad_id, attribution_inferred")
+      .select("id, id_ghl, meta_ad_id, meta_campaign_id, attribution_inferred")
       .in("id_ghl", ghlIds.slice(i, i + 150))
       .returns<ContactRef[]>();
     if (error) throw new Error(`select contacts: ${error.message}`);
@@ -147,7 +164,7 @@ export async function upsertContacts(contacts: GhlContact[]): Promise<Map<string
   const existing = await selectContacts(contacts.map((c) => c.id));
   const attributed = new Set(existing.filter((c) => c.meta_ad_id).map((c) => c.id_ghl));
   // Atribución estimada (leads de landing, `infer_landing_attribution`): se conserva salvo que GHL traiga la real.
-  const inferred = new Set(existing.filter((c) => c.meta_ad_id && c.attribution_inferred).map((c) => c.id_ghl));
+  const inferred = new Map(existing.filter((c) => c.meta_ad_id && c.attribution_inferred).map((c) => [c.id_ghl, c.meta_campaign_id]));
   const syncedAt = new Date().toISOString();
   const stateFields = await resolveStateFieldIds();
 
@@ -169,8 +186,10 @@ export async function upsertContacts(contacts: GhlContact[]): Promise<Map<string
       phone: c.phone?.trim() || null,
       synced_at: syncedAt,
     };
-    const real = metaAttribution(c);
-    const replaceInferred = inferred.has(c.id) && !!real.meta_ad_id;
+    const real = metaAttribution(c, campaignFieldId);
+    // Lo estimado cede ante el anuncio real, o ante una campaña real distinta (el anuncio se vuelve a estimar dentro de ella)
+    const replaceInferred = inferred.has(c.id)
+      && (!!real.meta_ad_id || (!!real.meta_campaign_id && real.meta_campaign_id !== inferred.get(c.id)));
     if (attributed.has(c.id) && !replaceInferred) keepAttribution.push(base);
     else withAttribution.push({ ...base, ...real, attribution_inferred: false });
   }
