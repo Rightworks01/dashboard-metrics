@@ -295,6 +295,13 @@ parámetro: `getCampaignOptions(from, to, agentId)`). 2) La 2 solo usa de la 1 t
   cada `reconcileGhl`, a los contactos con etiqueta `landing vercel` y atribución estimada se les lee UNA vez la nota de GHL
   (`/contacts/:id/notes`, `utm_id=<campaña>`); si la campaña difiere de la estimada se corrige y el anuncio se vuelve a
   estimar dentro de ella. Marca `contacts.landing_note_checked_at`.
+- **Audiencia = calidad de los leads en un solo lugar** (migración `contact_fields`): `contacts.custom_fields` ({ id: valor },
+  lo llena `upsertContacts`) + catálogo `crm_custom_fields` (id → nombre; RLS equipo) = lo que el lead llenó en el formulario
+  (Facebook o landing). `capa1-base/datos/lead-fields.ts` (`getLeadAnswers`, `questionStats`; oculta estado y Meta Campaign ID)
+  y `capa2-visual/componentes/audience-answers.tsx`: 4 KPIs de contactabilidad, "Etapa actual" (etapa de la oportunidad en GHL),
+  una tarjeta por pregunta (texto libre no se cuenta) y tabla "Lead por lead" (etapa, seguimiento, respuestas; 200 filas).
+  Seguimiento por tiempo al 1er contacto HUMANO: rápido ≤ 5 min, a tiempo ≤ 1 h, tardío > 1 h, sin seguimiento.
+  Primera carga: barrido completo de contactos en `reconcileGhl` (`sync_state.contact_fields_sweep_done`).
 - Rango por defecto los primeros 7 días del mes (`EARLY_MONTH_DAYS` en `resolveRange`): últimos 30 días, no "este mes".
 - Los dos reportes muestran en el encabezado (y en el CSV) los NOMBRES de las campañas filtradas (vacío = todas).
 - **Agente asignado después de crear el contacto**: GHL suele asignar (rotación/workflow) segundos DESPUÉS del

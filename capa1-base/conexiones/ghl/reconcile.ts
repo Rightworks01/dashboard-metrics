@@ -74,11 +74,14 @@ export async function reconcileGhl(hours: number) {
   // así que no hay "pendientes") y cuando hay contactos que aún no pasaron por la sync de estado.
   // Después vuelve a la ventana normal.
   const initialSweep = (await getState("contacts_initial_sweep_done")) !== "1";
-  const fullSweep = initialSweep || (await hasContactsWithoutGeo());
+  // Una vez: barrido completo para guardar los custom fields (respuestas de formularios) de los contactos que ya existían
+  const fieldsSweep = (await getState("contact_fields_sweep_done")) !== "1";
+  const fullSweep = initialSweep || fieldsSweep || (await hasContactsWithoutGeo());
   const contacts = await searchContactsUpdatedSince(fullSweep ? null : new Date(sinceMs).toISOString());
   await upsertContacts(contacts);
   if (fullSweep) await markGeoSynced();
   if (initialSweep) await setState("contacts_initial_sweep_done", "1");
+  if (fieldsSweep) await setState("contact_fields_sweep_done", "1");
   await saveStateDiagnostics();
 
   const opportunities = await upsertOpportunities(await listOpportunities());

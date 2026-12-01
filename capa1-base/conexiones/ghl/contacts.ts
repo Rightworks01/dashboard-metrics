@@ -78,6 +78,14 @@ export function resolveStateFieldIds(): Promise<string[]> {
       const key = (f: GhlCustomField) =>
         [f.name?.trim().toLowerCase(), f.fieldKey?.trim().toLowerCase().replace(/^contact\./, "")]
           .find((k): k is string => !!k && STATE_FIELD_NAMES.includes(k)) ?? "";
+      // Catálogo id → nombre, para mostrar las respuestas de los formularios (Audiencia)
+      try {
+        await upsertRows("crm_custom_fields", res.customFields.filter((f) => f.name?.trim()).map((f) => ({
+          id: f.id, name: f.name!.trim(), field_key: f.fieldKey ?? null, synced_at: new Date().toISOString(),
+        })), "id");
+      } catch (error) {
+        logError("ghl.customFieldCatalog", error);
+      }
       if (!campaignFieldId) {
         const names = (f: GhlCustomField) => [f.name?.trim().toLowerCase(), f.fieldKey?.trim().toLowerCase().replace(/^contact\./, "")];
         campaignFieldId = res.customFields.find((f) => names(f).some((k) => !!k && CAMPAIGN_FIELD_NAMES.includes(k)))?.id ?? null;
@@ -134,6 +142,18 @@ function contactState(contact: GhlContact, fieldIds: string[]): string | null {
   return standard;
 }
 
+/** Custom fields con valor, como texto: { id: "valor" }. Las listas se unen con coma; se corta a 300 caracteres. */
+function customFieldValues(c: GhlContact): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const f of c.customFields ?? []) {
+    const raw = f.value;
+    const text = Array.isArray(raw) ? raw.filter((v) => typeof v === "string" || typeof v === "number").join(", ")
+      : typeof raw === "string" || typeof raw === "number" ? String(raw) : "";
+    if (text.trim()) out[f.id] = text.trim().slice(0, 300);
+  }
+  return out;
+}
+
 function contactName(c: GhlContact): string | null {
   const full = c.contactName?.trim() || [c.firstName, c.lastName].filter(Boolean).join(" ").trim();
   return full || null;
@@ -184,6 +204,7 @@ export async function upsertContacts(contacts: GhlContact[]): Promise<Map<string
       country: c.country?.trim() || null,
       timezone: validTimeZone(c.timezone),
       phone: c.phone?.trim() || null,
+      custom_fields: customFieldValues(c),
       synced_at: syncedAt,
     };
     const real = metaAttribution(c, campaignFieldId);
