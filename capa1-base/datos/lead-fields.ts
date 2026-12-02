@@ -46,7 +46,6 @@ export async function getLeadAnswers(contactIds: string[]): Promise<Map<string, 
     .map((f) => [f.id, f.name.trim()]));
   const forms = new Map(((formsRes.data ?? []) as FormRow[]).map((f) => [f.id, f]));
   const adForm = new Map(((adFormsRes.data ?? []) as { ad_id: string; form_id: string }[]).map((a) => [a.ad_id, `fb:${a.form_id}`]));
-  const inSomeForm = new Set([...forms.values()].flatMap((f) => f.field_ids));
 
   const contacts: ContactRow[] = [];
   // lotes pequeños: `.in()` va en la URL
@@ -57,27 +56,48 @@ export async function getLeadAnswers(contactIds: string[]): Promise<Map<string, 
     contacts.push(...((data ?? []) as ContactRow[]));
   }
 
-  // Origen de cada lead: el formulario de GHL que envió; si no, el de Facebook de su anuncio (salvo que el anuncio
-  // sea estimado, como en los leads de landing); si no, "desconocido" agrupado por campaña.
-  const originOf = (c: ContactRow): string =>
-    c.form_id ?? (!c.attribution_inferred && c.meta_ad_id ? adForm.get(c.meta_ad_id) : undefined) ?? `?:${c.meta_campaign_id ?? ""}`;
   const filled = (c: ContactRow): string[] =>
     [...names.keys()].filter((id) => { const v = c.custom_fields?.[id]; return typeof v === "string" && v.trim() !== ""; });
+  const ghlForms = [...forms.values()].filter((f) => f.source !== "facebook" && f.field_ids.some((id) => names.has(id)));
+
+  // Origen de cada lead:
+  //  1) el survey / formulario de GHL que envió (`form_id`). OJO: GHL registra los leads de Facebook como envíos de un
+  //     formulario "fb-<subcuenta>", que no dice cuál fue: para esos se usa el formulario instantáneo de su anuncio;
+  //  2) el formulario de Facebook de su anuncio (salvo anuncio estimado, como en los leads de landing);
+  //  3) sin dato: el formulario de GHL cuyos campos más coinciden con lo que llenó; si ninguno, "?" por campaña.
+  const originOf = (c: ContactRow): string => {
+    const ghl = c.form_id && !c.form_id.startsWith("form:fb-") ? c.form_id : null;
+    if (ghl) return ghl;
+    const fb = !c.attribution_inferred && c.meta_ad_id ? adForm.get(c.meta_ad_id) : undefined;
+    if (fb) return fb;
+    const mine = new Set(filled(c));
+    let best: { id: string; hits: number } | null = null;
+    for (const f of ghlForms) {
+      const hits = f.field_ids.filter((id) => mine.has(id)).length;
+      if (hits > 0 && (!best || hits > best.hits)) best = { id: f.id, hits };
+    }
+    return best?.id ?? `?:${c.meta_campaign_id ?? ""}`;
+  };
 
   const groups = new Map<string, ContactRow[]>();
-  for (const c of contacts) groups.set(originOf(c), [...(groups.get(originOf(c)) ?? []), c]);
+  for (const c of contacts) {
+    const origin = originOf(c);
+    groups.set(origin, [...(groups.get(origin) ?? []), c]);
+  }
 
   for (const [origin, members] of groups) {
     const form = forms.get(origin);
-    let fields = new Set((form?.field_ids ?? []).filter((id) => names.has(id)));
-    if (fields.size === 0) {
-      // Campos no conocidos: se deducen de lo que llenó la mayoría de este origen
+    const fields = new Set((form?.field_ids ?? []).filter((id) => names.has(id)));
+    if (!form || form.source === "facebook") {
+      // Facebook: GHL guarda cada pregunta en un campo que no siempre se llama igual ("¿Quién sería el beneficiario…?" →
+      // "Beneficiario"), así que a los emparejados por nombre se suman los que llenó la mayoría de ESE formulario.
+      // Origen desconocido: solo esa deducción.
       const counts = new Map<string, number>();
       for (const c of members) for (const id of filled(c)) counts.set(id, (counts.get(id) ?? 0) + 1);
       const min = Math.max(1, Math.ceil(members.length / 2));
-      fields = new Set([...counts.entries()].filter(([id, n]) => n >= min && !inSomeForm.has(id)).map(([id]) => id));
+      for (const [id, n] of counts) if (n >= min) fields.add(id);
     }
-    const info: LeadForm | null = form
+    const info: LeadForm = form
       ? { id: form.id, name: form.name, source: (form.source in SOURCE_LABEL ? form.source : "desconocido") as LeadForm["source"] }
       : { id: origin, name: "", source: "desconocido" };
     for (const c of members) {
