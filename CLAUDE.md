@@ -310,6 +310,10 @@ parámetro: `getCampaignOptions(from, to, agentId)`). 2) La 2 solo usa de la 1 t
   formulario del creativo + `questions` con el token de la página; cada pregunta se empareja con el custom field del mismo
   nombre o clave). `getLeadAnswers` filtra por el formulario del lead; si no se conocen sus campos, los deduce (los que llenó
   ≥ la mitad de ese origen y no son de otro formulario). Las tarjetas por pregunta van agrupadas por formulario (`formStats`).
+- **Gasto por agente** (`/gastos`, permiso `gastos` = solo admins, menú Administración; `capa1-base/datos/agent-spend.ts`): la
+  inversión de cada anuncio en el rango se reparte en partes iguales entre los leads que trajo y cada parte se carga al
+  agente del lead. Aparte: leads sin agente y anuncios que gastaron sin leads. Tabla por agente (leads, inversión, % del
+  total, costo por lead / cita / ganado, contactados). Primera versión; la dueña quiere seguir afinándolo.
 - Rango por defecto los primeros 7 días del mes (`EARLY_MONTH_DAYS` en `resolveRange`): últimos 30 días, no "este mes".
 - Los dos reportes muestran en el encabezado (y en el CSV) los NOMBRES de las campañas filtradas (vacío = todas).
 - **Agente asignado después de crear el contacto**: GHL suele asignar (rotación/workflow) segundos DESPUÉS del

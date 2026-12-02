@@ -17,7 +17,7 @@ export type TipoDeCuenta = "admin" | "completa" | "sin_anuncios" | "agente";
 export const TIPOS_DE_CUENTA: Record<TipoDeCuenta, { nombre: string; descripcion: string }> = {
   admin: {
     nombre: "Administrador",
-    descripcion: "Todo el dashboard + Publicar, Reportes, Accesos y los botones de sincronizar.",
+    descripcion: "Todo el dashboard + Publicar, Reportes, Gasto por agente, Accesos y los botones de sincronizar.",
   },
   completa: {
     nombre: "Completa",
@@ -42,7 +42,7 @@ export function tipoDeCuenta(a: Access): TipoDeCuenta {
 /** Secciones del menú y las acciones que piden permiso. */
 export type Permiso =
   | "resumen" | "leads" | "campanas" | "publicar" | "anuncios" | "audiencia" | "respuesta" | "calidad"
-  | "reportes" | "accesos"
+  | "reportes" | "gastos" | "accesos"
   | "sincronizar"
   | "lineas";
 
@@ -56,6 +56,7 @@ const REGLAS: Record<Permiso, (a: Access) => boolean> = {
   respuesta: () => true,                // un agente solo ve sus llamadas
   calidad: (a) => !a.agentId,
   reportes: (a) => a.isAdmin,
+  gastos: (a) => a.isAdmin,             // inversión que le corresponde a cada agente
   accesos: (a) => a.isAdmin,
   sincronizar: (a) => a.isAdmin,        // botones GHL / Meta del menú y POST /api/sync
   lineas: (a) => a.isAdmin,             // asignar la línea de una campaña (Vida / Comercial / Reclutamiento)
