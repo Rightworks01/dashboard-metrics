@@ -314,6 +314,12 @@ parámetro: `getCampaignOptions(from, to, agentId)`). 2) La 2 solo usa de la 1 t
   inversión de cada anuncio en el rango se reparte en partes iguales entre los leads que trajo y cada parte se carga al
   agente del lead. Aparte: leads sin agente y anuncios que gastaron sin leads. Tabla por agente (leads, inversión, % del
   total, costo por lead / cita / ganado, contactados). Primera versión; la dueña quiere seguir afinándolo.
+- **Demografía al final de los dos reportes** (y en sus CSV): `StateDemographics` y `AgeDemographics`
+  (`capa2-visual/componentes/state-demographics.tsx`) con 4 tarjetas (más leads, más respondieron, más con cita, mejor
+  puntaje) y tabla ordenada por puntaje. Puntaje = `PUNTOS_RESPUESTA` (1) por lead que respondió + `PUNTOS_CITA` (3) por
+  lead con cita (`capa1-base/util/demografia.ts`). Estados: `getLeadsByState`. Edad: `getLeadsByAge`
+  (`capa1-base/datos/lead-fields.ts`) con los custom fields «¿Qué edad tiene actualmente?» y «¿en que rango de edad te
+  encuentras?» (confirmados por la dueña; `AGE_FIELD`), normalizados con `ageLabel` ("25-34" → "25–34 años").
 - Rango por defecto los primeros 7 días del mes (`EARLY_MONTH_DAYS` en `resolveRange`): últimos 30 días, no "este mes".
 - Los dos reportes muestran en el encabezado (y en el CSV) los NOMBRES de las campañas filtradas (vacío = todas).
 - **Agente asignado después de crear el contacto**: GHL suele asignar (rotación/workflow) segundos DESPUÉS del

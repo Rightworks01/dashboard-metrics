@@ -2,7 +2,9 @@ import { puede } from "@cuentas/roles";
 import { myAccess } from "@cuentas/auth";
 import { logError } from "@base/conexiones/log";
 import { buildFollowupReport } from "@base/datos/followup";
-import { getCampaigns, resolveCampaignScope, resolveRange } from "@base/datos/metrics";
+import { getCampaigns, getLeadsByState, resolveCampaignScope, resolveRange } from "@base/datos/metrics";
+import { getLeadsByAge } from "@base/datos/lead-fields";
+import { PUNTOS_CITA, PUNTOS_RESPUESTA, scoreStates } from "@base/util/demografia";
 import { APPOINTMENT_PHASE_LABEL } from "@base/util/appointments";
 
 export const runtime = "nodejs";
@@ -56,6 +58,15 @@ export async function GET(req: Request) {
         mins(l.first_contact_ms), l.human_msgs_out, l.auto_msgs_out, l.responded, l.inbound_msgs, l.calls_out, l.calls_answered,
         Math.round(l.call_seconds / 60), l.missed_unreturned, l.last_human_at?.replace("T", " ").slice(0, 16), l.appointments, l.won, l.contact_url));
     }
+    const geo = await getLeadsByState(from, to, scope.ids);
+    rows.push("", line("DEMOGRAFÍA POR ESTADO"), line(`Puntaje = ${PUNTOS_RESPUESTA} por lead que respondió + ${PUNTOS_CITA} por lead con cita`),
+      line("Estado", "Código", "Leads", "Respondieron", "% respuesta", "Con cita", "% cita", "Ganados", "Puntaje"));
+    for (const s of scoreStates(geo.states)) rows.push(line(s.name, s.code, s.leads, s.responded, s.responseRate, s.appointments, s.appointmentRate, s.won, s.score));
+    if (geo.unmatched > 0) rows.push(line("Sin estado reconocible", "", geo.unmatched));
+    const age = await getLeadsByAge(r.leads);
+    rows.push("", line("POR RANGO DE EDAD"), line("Rango de edad", "Leads", "Respondieron", "% respuesta", "Con cita", "% cita", "Ganados", "Puntaje"));
+    for (const s of scoreStates(age.ranges)) rows.push(line(s.name, s.leads, s.responded, s.responseRate, s.appointments, s.appointmentRate, s.won, s.score));
+    if (age.missing > 0) rows.push(line("Sin edad cargada", age.missing));
     return new Response("﻿" + rows.join("\r\n"), {
       headers: {
         "Content-Type": "text/csv; charset=utf-8",

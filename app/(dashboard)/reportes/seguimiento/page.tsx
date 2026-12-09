@@ -3,7 +3,9 @@ import { agentScope } from "@cuentas/auth";
 import { PrintButton } from "@base/acciones/report-actions";
 import { logError } from "@base/conexiones/log";
 import { buildFollowupReport, type FollowupReport } from "@base/datos/followup";
-import { getCampaignOptions, getCampaigns, resolveCampaignScope, resolveRange } from "@base/datos/metrics";
+import { getCampaignOptions, getCampaigns, getLeadsByState, resolveCampaignScope, resolveRange } from "@base/datos/metrics";
+import { AgeDemographics, StateDemographics } from "@visual/componentes/state-demographics";
+import { getLeadsByAge } from "@base/datos/lead-fields";
 import { FollowupReportView } from "@visual/componentes/followup-report";
 import { ReportTabs } from "@visual/componentes/report-tabs";
 import { ErrorNote, NoAccessNote, PageHeader } from "@visual/componentes/ui";
@@ -28,6 +30,8 @@ export default async function SeguimientoPage({ searchParams }: { searchParams: 
   );
 
   let report: FollowupReport;
+  let geo: Awaited<ReturnType<typeof getLeadsByState>>;
+  let age: Awaited<ReturnType<typeof getLeadsByAge>>;
   let options: Awaited<ReturnType<typeof getCampaignOptions>>;
   try {
     const [catalog, opts] = await Promise.all([getCampaigns(), getCampaignOptions(from, to, scopeAgent)]);
@@ -35,7 +39,8 @@ export default async function SeguimientoPage({ searchParams }: { searchParams: 
     // Nombres de las campañas del reporte (sin filtro = todas). "0" = ninguna activa.
     const names = new Map(catalog.map((c) => [c.id, c.name]));
     const campaignNames = scope.mode === "todas" ? [] : scope.ids.filter((id) => id !== "0").map((id) => names.get(id) ?? `Campaña ${id}`);
-    report = await buildFollowupReport(from, to, scope.ids, campaignNames);
+    [report, geo] = await Promise.all([buildFollowupReport(from, to, scope.ids, campaignNames), getLeadsByState(from, to, scope.ids)]);
+    age = await getLeadsByAge(report.leads);
   } catch (error) {
     logError("dashboard.reportes.seguimiento", error, { from, to });
     return <>{header()}<ErrorNote scope="dashboard.reportes.seguimiento" what="el reporte de seguimiento" /></>;
@@ -53,6 +58,8 @@ export default async function SeguimientoPage({ searchParams }: { searchParams: 
           <a href={`/reportes/seguimiento/csv?${query}`} className="inline-flex items-center rounded-lg border border-line px-3 py-1.5 text-sm font-medium text-ink-2 hover:bg-surface-2">Excel / CSV</a>
           <PrintButton />
         </>} />
+      <StateDemographics states={geo.states} unmatched={geo.unmatched} />
+      <AgeDemographics ranges={age.ranges} missing={age.missing} fields={age.fields} />
     </div>
   );
 }

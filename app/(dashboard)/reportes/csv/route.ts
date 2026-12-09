@@ -1,7 +1,10 @@
 import { puede } from "@cuentas/roles";
 import { myAccess } from "@cuentas/auth";
 import { logError } from "@base/conexiones/log";
-import { getCampaigns, resolveCampaignScope, resolveRange } from "@base/datos/metrics";
+import { getCampaigns, getLeadsByState, resolveCampaignScope, resolveRange } from "@base/datos/metrics";
+import { getLeadsByAge } from "@base/datos/lead-fields";
+import { getLeads } from "@base/datos/leads";
+import { PUNTOS_CITA, PUNTOS_RESPUESTA, scoreStates } from "@base/util/demografia";
 import { buildReport, FUNDING, parseReportParams } from "@base/datos/report";
 
 export const runtime = "nodejs";
@@ -45,6 +48,15 @@ export async function GET(req: Request) {
     for (const a of r.ads) if (a.spend > 0 || a.leads_ghl > 0) rows.push(line(a.key, a.spend, a.leads_reported, a.leads_ghl, a.cpl_real, a.opps_appointment, a.cost_per_appointment, a.opps_won));
     rows.push("", line("GANADOS"), line("Lead", "Agente", "Campaña", "Fecha", "Valor", "Origen del valor"));
     for (const w of r.wins) rows.push(line(w.contact_name, w.agent_name, w.campaign_name, w.won_at?.slice(0, 10), w.value, w.source === "manual" ? "cargado" : w.source === "ghl" ? "GHL" : "sin valor"));
+    const geo = await getLeadsByState(from, to, scope.ids);
+    rows.push("", line("DEMOGRAFÍA POR ESTADO"), line(`Puntaje = ${PUNTOS_RESPUESTA} por lead que respondió + ${PUNTOS_CITA} por lead con cita`),
+      line("Estado", "Código", "Leads", "Respondieron", "% respuesta", "Con cita", "% cita", "Ganados", "Puntaje"));
+    for (const s of scoreStates(geo.states)) rows.push(line(s.name, s.code, s.leads, s.responded, s.responseRate, s.appointments, s.appointmentRate, s.won, s.score));
+    if (geo.unmatched > 0) rows.push(line("Sin estado reconocible", "", geo.unmatched));
+    const age = await getLeadsByAge(await getLeads({ from, to, campaigns: scope.ids, filter: "todos" }));
+    rows.push("", line("POR RANGO DE EDAD"), line("Rango de edad", "Leads", "Respondieron", "% respuesta", "Con cita", "% cita", "Ganados", "Puntaje"));
+    for (const s of scoreStates(age.ranges)) rows.push(line(s.name, s.leads, s.responded, s.responseRate, s.appointments, s.appointmentRate, s.won, s.score));
+    if (age.missing > 0) rows.push(line("Sin edad cargada", age.missing));
     const body = "﻿" + rows.join("\r\n");
     return new Response(body, {
       headers: {

@@ -147,3 +147,52 @@ export function formStats(answersByLead: Map<string, LeadAnswers>): FormStats[] 
     }).sort((a, b) => b.responses - a.responses || a.question.localeCompare(b.question)),
   })).sort((a, b) => b.leads - a.leads);
 }
+
+// ── Rango de edad (reportes) ────────────────────────────────────────────────────────────────────────────────
+// Campos de GHL que guardan la edad que dijo el lead. Coinciden por nombre: "¿en que rango de edad te encuentras?"
+// (formularios de Facebook) y "¿Qué edad tiene actualmente?" (survey de la landing).
+const AGE_FIELD = /rango de edad|que edad tiene/;
+const plain = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+
+/** "25-34", "25 – 34 años", "de 25 a 34" → "25–34 años"; "56 años o más" → "56 años o más"; otro texto, tal cual. */
+export function ageLabel(raw: string): string {
+  const nums = raw.match(/\d{1,3}/g)?.map(Number) ?? [];
+  if (nums.length >= 2) return `${nums[0]}–${nums[1]} años`;
+  if (nums.length === 1) return /mas|\+|mayor/.test(plain(raw)) ? `${nums[0]} años o más` : /menos|menor/.test(plain(raw)) ? `Menos de ${nums[0]} años` : `${nums[0]} años`;
+  return raw.trim();
+}
+
+export type AgeMetrics = { code: string; name: string; leads: number; responded: number; appointments: number; won: number };
+
+/** Leads por rango de edad, con cuántos respondieron, tuvieron cita y se ganaron. `missing` = leads sin edad. */
+export async function getLeadsByAge(
+  leads: { id: string; responded: boolean; has_cita: boolean; opp_status: string | null }[],
+): Promise<{ ranges: AgeMetrics[]; missing: number; fields: string[] }> {
+  if (leads.length === 0) return { ranges: [], missing: 0, fields: [] };
+  const supabase = await supabaseServer();
+  const { data: catalog, error } = await supabase.from("crm_custom_fields").select("id, name");
+  if (error) throw new Error(`crm_custom_fields: ${error.message}`);
+  const ageFields = ((catalog ?? []) as { id: string; name: string }[]).filter((f) => AGE_FIELD.test(plain(f.name)));
+  const ages = new Map<string, string>();
+  for (let i = 0; i < leads.length; i += 150) {
+    const { data, error: cError } = await supabase.from("contacts").select("id, custom_fields").in("id", leads.slice(i, i + 150).map((l) => l.id));
+    if (cError) throw new Error(`contacts.custom_fields: ${cError.message}`);
+    for (const c of (data ?? []) as { id: string; custom_fields: Record<string, unknown> | null }[]) {
+      const value = ageFields.map((f) => c.custom_fields?.[f.id]).find((v): v is string => typeof v === "string" && v.trim() !== "");
+      if (value) ages.set(c.id, ageLabel(value));
+    }
+  }
+  const byRange = new Map<string, AgeMetrics>();
+  let missing = 0;
+  for (const l of leads) {
+    const label = ages.get(l.id);
+    if (!label) { missing++; continue; }
+    const r = byRange.get(label) ?? { code: label, name: label, leads: 0, responded: 0, appointments: 0, won: 0 };
+    r.leads++;
+    if (l.responded) r.responded++;
+    if (l.has_cita) r.appointments++;
+    if (l.opp_status === "won") r.won++;
+    byRange.set(label, r);
+  }
+  return { ranges: [...byRange.values()], missing, fields: ageFields.map((f) => f.name) };
+}

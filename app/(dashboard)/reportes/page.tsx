@@ -9,6 +9,10 @@ import { fmtDay, fmtInt, fmtMoney, fmtPct, pctChange, fmtSignedPct, titleCase } 
 import { logError } from "@base/conexiones/log";
 import { getCampaignOptions, getCampaigns, resolveCampaignScope, resolveRange } from "@base/datos/metrics";
 import { buildReport, FUNDING, getCrmUsers, parseReportParams, recoveredText, type Recovery, type Report } from "@base/datos/report";
+import { getLeadsByState } from "@base/datos/metrics";
+import { AgeDemographics, StateDemographics } from "@visual/componentes/state-demographics";
+import { getLeadsByAge } from "@base/datos/lead-fields";
+import { getLeads } from "@base/datos/leads";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Reportes · Right Works" };
@@ -28,13 +32,20 @@ export default async function ReportesPage({ searchParams }: { searchParams: Sea
   let agents: { id: string; name: string }[] = [];
   let options: Awaited<ReturnType<typeof getCampaignOptions>> = [];
   let report: Report | null = null;
+  let geo: Awaited<ReturnType<typeof getLeadsByState>> | null = null;
+  let age: Awaited<ReturnType<typeof getLeadsByAge>> | null = null;
   let campaignNames: string[] = [];
   try {
     let catalog: Awaited<ReturnType<typeof getCampaigns>>;
     [agents, options, catalog] = await Promise.all([getCrmUsers(), getCampaignOptions(from, to, scopeAgent), getCampaigns()]);
     const names = new Map(catalog.map((c) => [c.id, c.name]));
     campaignNames = scope.mode === "todas" ? [] : scope.ids.filter((id) => id !== "0").map((id) => names.get(id) ?? `Campaña ${id}`);
-    if (generate) report = await buildReport(from, to, scope.ids, params);
+    if (generate) {
+      [report, geo, age] = await Promise.all([
+        buildReport(from, to, scope.ids, params), getLeadsByState(from, to, scope.ids),
+        getLeads({ from, to, campaigns: scope.ids, filter: "todos" }).then(getLeadsByAge),
+      ]);
+    }
   } catch (error) {
     logError("dashboard.reportes", error, { from, to });
     return <><PageHeader title="Reportes" from={from} to={to} path="/reportes" scope={scope} /><ErrorNote scope="dashboard.reportes" what="el reporte" /></>;
@@ -57,6 +68,8 @@ export default async function ReportesPage({ searchParams }: { searchParams: Sea
           vmin: params.valueMin?.toString() ?? "", vmax: params.valueMax?.toString() ?? "",
         }} />
       {report && <ReportView report={report} csvHref={csvHref} campaignNames={campaignNames} />}
+      {report && geo && <StateDemographics states={geo.states} unmatched={geo.unmatched} />}
+      {report && age && <AgeDemographics ranges={age.ranges} missing={age.missing} fields={age.fields} />}
     </div>
   );
 }
