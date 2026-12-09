@@ -6,7 +6,7 @@ import { fmtInt, fmtPct } from "@base/util/format";
 import { getLeads } from "@base/datos/leads";
 import { logError } from "@base/conexiones/log";
 import { AdLabel, TopAds } from "@visual/componentes/ad-quality";
-import { getAdCatalog, getCampaignOptions, getCampaigns, getRollup, campQuery, resolveCampaignScope, resolveRange } from "@base/datos/metrics";
+import { getAdCatalog, getEstimatedCampaignIds, getCampaignOptions, getCampaigns, getRollup, campQuery, resolveCampaignScope, resolveRange } from "@base/datos/metrics";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Calidad de datos · Right Works" };
@@ -26,12 +26,13 @@ export default async function CalidadPage({ searchParams }: { searchParams: Sear
   const qs = `from=${from}&to=${to}${campQuery(scope)}`;
 
   try {
-    const [leads, ads, catalog, options, adCatalog] = await Promise.all([
+    const [leads, ads, catalog, options, adCatalog, estimatedCampaigns] = await Promise.all([
       getLeads({ from, to, campaigns: camps, filter: "todos" }),
       getRollup(from, to, "ad", camps),
       getCampaigns(),
       getCampaignOptions(from, to, scopeAgent),
       getAdCatalog(),
+      getEstimatedCampaignIds(),
     ]);
     const now = Date.now();
     const noState = leads.filter((l) => !l.state_code);
@@ -64,9 +65,11 @@ export default async function CalidadPage({ searchParams }: { searchParams: Sear
     }
     const campaignGaps = [...byCampaignGap.values()].filter((c) => c.meta > 0 || c.ghl > 0)
       .map((c) => ({ ...c, gap: c.meta - c.ghl })).sort((a, b) => b.gap - a.gap);
-    const hasEstimated = ads.some((a) => isLanding(a.campaign_id) && (a.leads_reported > 0 || a.leads_ghl > 0));
+    // Estimado = la campaña tiene leads cuyo anuncio no se pudo fijar con exactitud (ni por GHL ni por la nota de la landing)
+    const isEstimated = (campaignId: string | null) => !!campaignId && estimatedCampaigns.has(campaignId);
+    const hasEstimated = ads.some((a) => isEstimated(a.campaign_id) && (a.leads_reported > 0 || a.leads_ghl > 0));
     const adGaps = ads
-      .map((a) => ({ ...a, gap: a.leads_reported - a.leads_ghl, estimated: isLanding(a.campaign_id) }))
+      .map((a) => ({ ...a, gap: a.leads_reported - a.leads_ghl, estimated: isEstimated(a.campaign_id) }))
       .filter((a) => a.leads_reported > 0 || a.leads_ghl > 0)
       .sort((a, b) => (b.estimated ? 0 : b.gap) - (a.estimated ? 0 : a.gap) || b.leads_ghl - a.leads_ghl);
 
@@ -210,7 +213,7 @@ export default async function CalidadPage({ searchParams }: { searchParams: Sear
               </table>
               <p className="border-t border-line px-5 py-2 text-xs text-ink-3">
                 Los números en azul llevan a la lista de esos leads. Más en GHL que en Meta (+) suele ser Meta corrigiendo cifras o leads
-                atribuidos a un día distinto.{hasEstimated && " ≈ = campañas de landing: la landing no manda el anuncio, así que el reparto entre sus anuncios es estimado; su diferencia real está en la tabla por campaña."}
+                atribuidos a un día distinto.{hasEstimated && " ≈ = campaña con leads de landing cuyo anuncio no se pudo identificar: el reparto entre sus anuncios es estimado; su diferencia real está en la tabla por campaña."}
               </p>
             </div>
           )}

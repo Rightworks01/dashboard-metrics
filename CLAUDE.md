@@ -295,6 +295,10 @@ parámetro: `getCampaignOptions(from, to, agentId)`). 2) La 2 solo usa de la 1 t
   cada `reconcileGhl`, a los contactos con etiqueta `landing vercel` y atribución estimada se les lee UNA vez la nota de GHL
   (`/contacts/:id/notes`, `utm_id=<campaña>`); si la campaña difiere de la estimada se corrige y el anuncio se vuelve a
   estimar dentro de ella. Marca `contacts.landing_note_checked_at`.
+  Desde el 2026-12-09 la nota también fija el ANUNCIO exacto (`utmFromNote`): `utm_term` = conjunto y `utm_content` = nombre
+  del anuncio → el único anuncio de `meta_ads` con ese nombre en ese conjunto; entonces `attribution_inferred = false`. Sin
+  catálogo `meta_ads` (falta sincronizar Meta) el contacto se reintenta en la siguiente corrida. En Calidad el "≈" sale solo en
+  campañas que aún tienen leads estimados (`getEstimatedCampaignIds`), no por el nombre de la campaña.
 - **Audiencia = calidad de los leads en un solo lugar** (migración `contact_fields`): `contacts.custom_fields` ({ id: valor },
   lo llena `upsertContacts`) + catálogo `crm_custom_fields` (id → nombre; RLS equipo) = lo que el lead llenó en el formulario
   (Facebook o landing). `capa1-base/datos/lead-fields.ts` (`getLeadAnswers`, `questionStats`; oculta estado y Meta Campaign ID)

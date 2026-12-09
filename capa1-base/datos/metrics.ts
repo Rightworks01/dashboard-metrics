@@ -229,3 +229,14 @@ export async function getAdCatalog(): Promise<Map<string, AdInfo>> {
   }
   return new Map(((data ?? []) as { id: string; name: string; is_video: boolean }[]).map((a) => [a.id, { name: a.name, isVideo: a.is_video }]));
 }
+
+/** Campañas que tienen algún lead con anuncio ESTIMADO (leads de landing sin anuncio exacto). */
+export async function getEstimatedCampaignIds(): Promise<Set<string>> {
+  const supabase = await supabaseServer();
+  const { data, error } = await supabase.from("contacts").select("meta_campaign_id").eq("attribution_inferred", true).limit(5000);
+  if (error) {
+    logError("metrics.estimatedCampaigns", error);
+    return new Set();
+  }
+  return new Set(((data ?? []) as { meta_campaign_id: string | null }[]).flatMap((r) => (r.meta_campaign_id ? [r.meta_campaign_id] : [])));
+}

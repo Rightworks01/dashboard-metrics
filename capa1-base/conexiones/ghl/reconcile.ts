@@ -120,7 +120,7 @@ export async function reconcileGhl(hours: number) {
   }
 
   // Campaña real de los leads de landing, leída de su nota (si falla, p. ej. falta un scope, sigue lo demás)
-  let landingNotes = { checked: 0, corrected: 0 };
+  let landingNotes = { checked: 0, corrected: 0, withCampaign: 0, exactAd: 0 };
   try {
     landingNotes = await syncLandingNoteCampaigns();
   } catch (error) {
