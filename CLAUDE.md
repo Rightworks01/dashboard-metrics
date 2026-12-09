@@ -320,6 +320,12 @@ parámetro: `getCampaignOptions(from, to, agentId)`). 2) La 2 solo usa de la 1 t
   lead con cita (`capa1-base/util/demografia.ts`). Estados: `getLeadsByState`. Edad: `getLeadsByAge`
   (`capa1-base/datos/lead-fields.ts`) con los custom fields «¿Qué edad tiene actualmente?» y «¿en que rango de edad te
   encuentras?» (confirmados por la dueña; `AGE_FIELD`), normalizados con `ageLabel` ("25-34" → "25–34 años").
+- **Anuncios por nombre y cruce CRM ↔ video** (migración `meta_ads`): tabla `meta_ads` (id, name, is_video…; la llena
+  `syncMetaForms` con `act_x/ads`), leída con `getAdCatalog()` (`capa1-base/datos/metrics.ts`; si falla, se muestran por número).
+  `capa2-visual/componentes/ad-quality.tsx`: `AdLabel` (nombre + etiqueta Video/Imagen) y `TopAds` (top 3 por leads que
+  respondieron y por leads con cita, por CANTIDAD, con el % al lado). **Calidad de datos**: bloque "Qué videos traen a los
+  leads que responden" + UNA tabla por anuncio que une Meta/GHL/Diferencia con Respondieron/% y Con cita/% (antes solo las
+  tres primeras). La dueña lo quiso en Calidad, NO en los reportes. La tabla de Anuncios también usa `AdLabel`.
 - Rango por defecto los primeros 7 días del mes (`EARLY_MONTH_DAYS` en `resolveRange`): últimos 30 días, no "este mes".
 - Los dos reportes muestran en el encabezado (y en el CSV) los NOMBRES de las campañas filtradas (vacío = todas).
 - **Agente asignado después de crear el contacto**: GHL suele asignar (rotación/workflow) segundos DESPUÉS del

@@ -4,7 +4,7 @@ import { Card, ErrorNote, NoAccessNote, PageHeader } from "@visual/componentes/u
 import { canSeeAds, agentScope } from "@cuentas/auth";
 import { fmtInt, fmtMoney } from "@base/util/format";
 import { logError } from "@base/conexiones/log";
-import { getCampaignOptions, getCampaigns, getRollup, campQuery, resolveCampaignScope, parseSort, resolveRange, sortRows } from "@base/datos/metrics";
+import { getAdCatalog, getCampaignOptions, getCampaigns, getRollup, campQuery, resolveCampaignScope, parseSort, resolveRange, sortRows } from "@base/datos/metrics";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Anuncios · Right Works" };
@@ -22,8 +22,8 @@ export default async function AnunciosPage({ searchParams }: { searchParams: Sea
   const campQs = campQuery(scope);
 
   try {
-    const [ads, totals, catalog, options] = await Promise.all([
-      getRollup(from, to, "ad", camps), getRollup(from, to, "total", camps), getCampaigns(), getCampaignOptions(from, to, scopeAgent),
+    const [ads, totals, catalog, options, adCatalog] = await Promise.all([
+      getRollup(from, to, "ad", camps), getRollup(from, to, "total", camps), getCampaigns(), getCampaignOptions(from, to, scopeAgent), getAdCatalog(),
     ]);
     const header = <PageHeader title="Anuncios" from={from} to={to} path="/anuncios" scope={scope} options={options} />;
     const total = totals[0] ?? null;
@@ -34,10 +34,9 @@ export default async function AnunciosPage({ searchParams }: { searchParams: Sea
           subtitle="Pulsa un encabezado para ordenar. Las columnas de GHL muestran lo que pasó de verdad con los leads.">
           <AdsTable rows={sortRows(ads, sort, dir)} total={total} sort={sort} dir={dir}
             sortHref={(key, d) => `/anuncios?from=${from}&to=${to}${campQs}&sort=${key}&dir=${d}`}
-            campaignName={new Map(catalog.map((c) => [c.id, c.name]))}
+            campaignName={new Map(catalog.map((c) => [c.id, c.name]))} adCatalog={adCatalog}
             leadsHref={(id, etapa) => `/leads?from=${from}&to=${to}${campQs}&anuncio=${id}${etapa ? `&etapa=${etapa}` : ""}`} />
         </Card>
-        <p className="mt-3 text-xs text-ink-3">Próximamente: nombre del anuncio y del conjunto, estado y miniatura del creativo.</p>
       </>
     );
   } catch (error) {

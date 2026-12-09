@@ -5,7 +5,8 @@ import { agentScope } from "@cuentas/auth";
 import { fmtInt, fmtPct } from "@base/util/format";
 import { getLeads } from "@base/datos/leads";
 import { logError } from "@base/conexiones/log";
-import { getCampaignOptions, getCampaigns, getRollup, campQuery, resolveCampaignScope, resolveRange } from "@base/datos/metrics";
+import { AdLabel, TopAds } from "@visual/componentes/ad-quality";
+import { getAdCatalog, getCampaignOptions, getCampaigns, getRollup, campQuery, resolveCampaignScope, resolveRange } from "@base/datos/metrics";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Calidad de datos · Right Works" };
@@ -25,11 +26,12 @@ export default async function CalidadPage({ searchParams }: { searchParams: Sear
   const qs = `from=${from}&to=${to}${campQuery(scope)}`;
 
   try {
-    const [leads, ads, catalog, options] = await Promise.all([
+    const [leads, ads, catalog, options, adCatalog] = await Promise.all([
       getLeads({ from, to, campaigns: camps, filter: "todos" }),
       getRollup(from, to, "ad", camps),
       getCampaigns(),
       getCampaignOptions(from, to, scopeAgent),
+      getAdCatalog(),
     ]);
     const now = Date.now();
     const noState = leads.filter((l) => !l.state_code);
@@ -57,7 +59,7 @@ export default async function CalidadPage({ searchParams }: { searchParams: Sear
     return (
       <div className="space-y-5">
         <PageHeader title="Calidad de datos" from={from} to={to} path="/calidad" scope={scope} options={options}
-          description="Fugas que distorsionan las métricas" />
+          description="Fugas que distorsionan las métricas y calidad de los leads por video" />
 
         <section className="grid grid-cols-2 gap-3 md:grid-cols-4">
           <Kpi label="Leads Meta → GHL" value={fmtPct(ratio(ghlLeads, metaLeads))}
@@ -68,47 +70,65 @@ export default async function CalidadPage({ searchParams }: { searchParams: Sear
           <Kpi label="Sin agente asignado" value={fmtInt(noAgent.length)} hint={`${fmtPct(ratio(noAgent.length, leads.length))} de los leads`} />
         </section>
 
-        <section className="grid gap-5 xl:grid-cols-2">
-          <Card title="Meta reporta vs. llegan a GHL, por anuncio" flush
-            subtitle="Diferencia = leads que Meta cobra como lead y no aparecen en GHL con ese anuncio (o llegan sin atribución).">
-            {adGaps.length === 0 ? <p className="px-5 pb-5 text-sm text-ink-3">Sin anuncios con leads en este rango.</p> : (
-              <div className="relative overflow-x-auto">
-                <table className="w-full text-right text-sm tabular-nums">
-                  <thead className="border-y border-line bg-surface-2/60 text-xs text-ink-3">
-                    <tr>
-                      <th className="px-5 py-2.5 text-left font-medium">Anuncio</th>
-                      <th className="px-3 py-2.5 font-medium">Meta</th>
-                      <th className="px-3 py-2.5 font-medium">GHL</th>
-                      <th className="px-5 py-2.5 font-medium">Diferencia</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-line">
-                    {adGaps.map((a) => (
+        <Card title="Qué videos traen a los leads que responden"
+          subtitle="Cruce entre el CRM y Meta: de qué anuncio vino cada lead que respondió o agendó cita.">
+          <TopAds ads={ads} catalog={adCatalog} campaignName={campaignName} />
+        </Card>
+
+        <Card title="Por anuncio: lo que reporta Meta y lo que pasó en el CRM" flush
+          subtitle="Diferencia = leads que Meta cobra y no aparecen en GHL con ese anuncio. A la derecha, qué hicieron los que sí llegaron.">
+          {adGaps.length === 0 ? <p className="px-5 pb-5 text-sm text-ink-3">Sin anuncios con leads en este rango.</p> : (
+            <div className="relative overflow-x-auto">
+              <table className="w-full text-right text-sm tabular-nums">
+                <thead className="bg-surface-2/60 text-xs text-ink-3">
+                  <tr className="border-t border-line text-[11px] uppercase tracking-wide">
+                    <th />
+                    <th colSpan={3} className="border-l border-line px-3 py-2 text-center font-medium">¿Llegaron los leads?</th>
+                    <th colSpan={4} className="border-l border-line px-3 py-2 text-center font-medium">¿Qué hicieron en el CRM?</th>
+                  </tr>
+                  <tr className="border-y border-line">
+                    <th className="px-5 py-2.5 text-left font-medium">Anuncio</th>
+                    <th className="border-l border-line px-3 py-2.5 font-medium">Meta</th>
+                    <th className="px-3 py-2.5 font-medium">GHL</th>
+                    <th className="px-3 py-2.5 font-medium">Diferencia</th>
+                    <th className="border-l border-line px-3 py-2.5 font-medium">Respondieron</th>
+                    <th className="px-3 py-2.5 font-medium">% respuesta</th>
+                    <th className="px-3 py-2.5 font-medium">Con cita</th>
+                    <th className="px-5 py-2.5 font-medium">% cita</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-line">
+                  {adGaps.map((a) => {
+                    const adHref = (etapa?: string) => `/leads?${qs}&anuncio=${a.key}${etapa ? `&etapa=${etapa}` : ""}`;
+                    const num = (n: number, etapa?: string) => (n > 0 ? <Link href={adHref(etapa)} className="text-accent hover:underline">{fmtInt(n)}</Link> : "0");
+                    return (
                       <tr key={a.key}>
-                        <td className="px-5 py-2.5 text-left">
-                          <span className="font-mono text-xs text-ink">{a.key}</span>
-                          <span className="block max-w-64 truncate text-xs text-ink-3">{campaignName.get(a.campaign_id ?? "") ?? ""}</span>
+                        <td className="max-w-80 px-5 py-2.5 text-left">
+                          <AdLabel id={a.key} info={adCatalog.get(a.key)} campaign={campaignName.get(a.campaign_id ?? "")} />
                         </td>
-                        <td className="px-3 py-2.5">{fmtInt(a.leads_reported)}</td>
-                        <td className="px-3 py-2.5">
-                          {a.leads_ghl > 0
-                            ? <Link href={`/leads?${qs}&anuncio=${a.key}`} className="text-accent hover:underline">{fmtInt(a.leads_ghl)}</Link>
-                            : "0"}
-                        </td>
-                        <td className={`px-5 py-2.5 font-medium ${a.gap > 0 ? "text-critical" : "text-ink-2"}`}>
+                        <td className="border-l border-line px-3 py-2.5">{fmtInt(a.leads_reported)}</td>
+                        <td className="px-3 py-2.5">{num(a.leads_ghl)}</td>
+                        <td className={`px-3 py-2.5 font-medium ${a.gap > 0 ? "text-critical" : "text-ink-2"}`}>
                           {a.gap > 0 ? `−${fmtInt(a.gap)}` : a.gap < 0 ? `+${fmtInt(-a.gap)}` : "0"}
                         </td>
+                        <td className="border-l border-line px-3 py-2.5">{num(a.leads_responded, "respondio")}</td>
+                        <td className="px-3 py-2.5 font-medium text-ink">{fmtPct(ratio(a.leads_responded, a.leads_ghl))}</td>
+                        <td className="px-3 py-2.5">{num(a.opps_appointment, "cita")}</td>
+                        <td className="px-5 py-2.5 text-ink-2">{fmtPct(ratio(a.opps_appointment, a.leads_ghl))}</td>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-                <p className="border-t border-line px-5 py-2 text-xs text-ink-3">
-                  Más en GHL que en Meta (+) suele ser Meta corrigiendo cifras o leads atribuidos a un día distinto.
-                </p>
-              </div>
-            )}
-          </Card>
+                    );
+                  })}
+                </tbody>
+              </table>
+              <p className="border-t border-line px-5 py-2 text-xs text-ink-3">
+                Los números en azul llevan a la lista de esos leads. Más en GHL que en Meta (+) suele ser Meta corrigiendo cifras o leads
+                atribuidos a un día distinto. En leads de landing el anuncio exacto es estimado (la campaña sí es la real).
+              </p>
+            </div>
+          )}
+        </Card>
 
+        <section>
           <Card title="Leads sin estado, por campaña" flush
             subtitle="Si una campaña tiene casi todos sus leads sin estado, el formulario guarda el estado en un campo que no se está leyendo.">
             {campaignsWithGaps.length === 0 ? <p className="px-5 pb-5 text-sm text-ink-3">Todos los leads tienen estado.</p> : (

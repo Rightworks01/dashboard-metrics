@@ -216,3 +216,16 @@ export function sortRows(rows: RollupRow[], sort: SortColumn, dir: "asc" | "desc
     return (va - vb) * sign;
   });
 }
+
+export type AdInfo = { name: string; isVideo: boolean };
+
+/** Nombre de cada anuncio y si es video (catálogo `meta_ads`). Si falla, mapa vacío: se muestran por número. */
+export async function getAdCatalog(): Promise<Map<string, AdInfo>> {
+  const supabase = await supabaseServer();
+  const { data, error } = await supabase.from("meta_ads").select("id, name, is_video").limit(5000);
+  if (error) {
+    logError("metrics.adCatalog", error);
+    return new Map();
+  }
+  return new Map(((data ?? []) as { id: string; name: string; is_video: boolean }[]).map((a) => [a.id, { name: a.name, isVideo: a.is_video }]));
+}

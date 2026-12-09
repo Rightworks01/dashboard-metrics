@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { AdLabel } from "@visual/componentes/ad-quality";
+import type { AdInfo } from "@base/datos/metrics";
 import { fmtInt, fmtMoney, fmtPct } from "@base/util/format";
 import type { RollupRow, SortColumn } from "@base/datos/metrics";
 
@@ -26,13 +28,14 @@ const divider = (i: number) => (i === META_COLS ? "border-l border-line" : "");
 // Columnas cuyo número abre la lista de leads de ese anuncio
 const LEAD_LINKS: Partial<Record<SortColumn, string | undefined>> = { leads_ghl: undefined, opps_appointment: "cita", opps_won: "ganado" };
 
-export function AdsTable({ rows, total, sort, dir, sortHref, campaignName, leadsHref }: {
+export function AdsTable({ rows, total, sort, dir, sortHref, campaignName, leadsHref, adCatalog }: {
   rows: RollupRow[];
   total: RollupRow | null;
   sort: SortColumn;
   dir: "asc" | "desc";
   sortHref: (key: SortColumn, dir: "asc" | "desc") => string;
   campaignName: Map<string, string>;
+  adCatalog?: Map<string, AdInfo>;
   leadsHref: (adId: string, etapa?: string) => string;
 }) {
   if (rows.length === 0) return <p className="px-5 pb-5 text-sm text-ink-3">Sin anuncios con gasto en este rango.</p>;
@@ -65,10 +68,7 @@ export function AdsTable({ rows, total, sort, dir, sortHref, campaignName, leads
           {rows.map((r) => (
             <tr key={r.key} className="transition-colors hover:bg-surface-2/50">
               <td className="sticky left-0 bg-surface px-5 py-2.5 text-left">
-                <span className="font-mono text-xs text-ink">{r.key}</span>
-                {r.campaign_id && (
-                  <span className="block max-w-64 truncate text-xs text-ink-3">{campaignName.get(r.campaign_id) ?? `camp. ${r.campaign_id}`}</span>
-                )}
+                <AdLabel id={r.key} info={adCatalog?.get(r.key)} campaign={r.campaign_id ? (campaignName.get(r.campaign_id) ?? `camp. ${r.campaign_id}`) : undefined} />
               </td>
               {COLUMNS.map((c, i) => (
                 <td key={c.key} className={`px-3 py-2.5 ${divider(i)} ${sort === c.key ? "font-semibold text-ink" : "text-ink-2"}`}>
