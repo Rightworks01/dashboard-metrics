@@ -326,6 +326,11 @@ parámetro: `getCampaignOptions(from, to, agentId)`). 2) La 2 solo usa de la 1 t
   respondieron y por leads con cita, por CANTIDAD, con el % al lado). **Calidad de datos**: bloque "Qué videos traen a los
   leads que responden" + UNA tabla por anuncio que une Meta/GHL/Diferencia con Respondieron/% y Con cita/% (antes solo las
   tres primeras). La dueña lo quiso en Calidad, NO en los reportes. La tabla de Anuncios también usa `AdLabel`.
+  Campañas de landing (nombre con "website"/"landing", igual que `infer_landing_attribution`): sus filas de anuncio llevan "≈"
+  y en Diferencia dicen "ver campaña" (el reparto entre anuncios es estimado); la diferencia fiable va en la tabla
+  "Meta reporta vs. llegan a GHL, por campaña". Desde el 25/11/2026 los leads de landing los crea la landing de Vercel por
+  API (Survey 5 ya no recibe envíos), así que el campo oculto del survey no se llena: el custom field "Meta Campaign ID"
+  (`ZM500RkE5yDJXR9vRg4s`) lo tiene que enviar la landing con el `utm_id` (pendiente de quien la mantiene).
 - Rango por defecto los primeros 7 días del mes (`EARLY_MONTH_DAYS` en `resolveRange`): últimos 30 días, no "este mes".
 - Los dos reportes muestran en el encabezado (y en el CSV) los NOMBRES de las campañas filtradas (vacío = todas).
 - **Agente asignado después de crear el contacto**: GHL suele asignar (rotación/workflow) segundos DESPUÉS del

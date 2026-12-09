@@ -51,10 +51,24 @@ export default async function CalidadPage({ searchParams }: { searchParams: Sear
       byCampaign.set(key, row);
     }
     const campaignsWithGaps = [...byCampaign.values()].filter((c) => c.noState > 0).sort((a, b) => b.noState - a.noState);
+    // Campañas de landing (misma regla que `infer_landing_attribution`): la landing no manda el anuncio, así que el
+    // reparto de sus leads entre anuncios es ESTIMADO. Su diferencia Meta vs GHL solo es fiable por campaña.
+    const isLanding = (campaignId: string | null) => /website|landing/i.test(campaignName.get(campaignId ?? "") ?? "");
+    const byCampaignGap = new Map<string, { id: string; name: string; meta: number; ghl: number; landing: boolean }>();
+    for (const a of ads) {
+      const id = a.campaign_id ?? "";
+      const c = byCampaignGap.get(id) ?? { id, name: campaignName.get(id) ?? (id ? `Campaña ${id}` : "Sin campaña"), meta: 0, ghl: 0, landing: isLanding(a.campaign_id) };
+      c.meta += a.leads_reported;
+      c.ghl += a.leads_ghl;
+      byCampaignGap.set(id, c);
+    }
+    const campaignGaps = [...byCampaignGap.values()].filter((c) => c.meta > 0 || c.ghl > 0)
+      .map((c) => ({ ...c, gap: c.meta - c.ghl })).sort((a, b) => b.gap - a.gap);
+    const hasEstimated = ads.some((a) => isLanding(a.campaign_id) && (a.leads_reported > 0 || a.leads_ghl > 0));
     const adGaps = ads
-      .map((a) => ({ ...a, gap: a.leads_reported - a.leads_ghl }))
+      .map((a) => ({ ...a, gap: a.leads_reported - a.leads_ghl, estimated: isLanding(a.campaign_id) }))
       .filter((a) => a.leads_reported > 0 || a.leads_ghl > 0)
-      .sort((a, b) => b.gap - a.gap);
+      .sort((a, b) => (b.estimated ? 0 : b.gap) - (a.estimated ? 0 : a.gap) || b.leads_ghl - a.leads_ghl);
 
     return (
       <div className="space-y-5">
@@ -75,60 +89,46 @@ export default async function CalidadPage({ searchParams }: { searchParams: Sear
           <TopAds ads={ads} catalog={adCatalog} campaignName={campaignName} />
         </Card>
 
-        <Card title="Por anuncio: lo que reporta Meta y lo que pasó en el CRM" flush
-          subtitle="Diferencia = leads que Meta cobra y no aparecen en GHL con ese anuncio. A la derecha, qué hicieron los que sí llegaron.">
-          {adGaps.length === 0 ? <p className="px-5 pb-5 text-sm text-ink-3">Sin anuncios con leads en este rango.</p> : (
-            <div className="relative overflow-x-auto">
-              <table className="w-full text-right text-sm tabular-nums">
-                <thead className="bg-surface-2/60 text-xs text-ink-3">
-                  <tr className="border-t border-line text-[11px] uppercase tracking-wide">
-                    <th />
-                    <th colSpan={3} className="border-l border-line px-3 py-2 text-center font-medium">¿Llegaron los leads?</th>
-                    <th colSpan={4} className="border-l border-line px-3 py-2 text-center font-medium">¿Qué hicieron en el CRM?</th>
-                  </tr>
-                  <tr className="border-y border-line">
-                    <th className="px-5 py-2.5 text-left font-medium">Anuncio</th>
-                    <th className="border-l border-line px-3 py-2.5 font-medium">Meta</th>
-                    <th className="px-3 py-2.5 font-medium">GHL</th>
-                    <th className="px-3 py-2.5 font-medium">Diferencia</th>
-                    <th className="border-l border-line px-3 py-2.5 font-medium">Respondieron</th>
-                    <th className="px-3 py-2.5 font-medium">% respuesta</th>
-                    <th className="px-3 py-2.5 font-medium">Con cita</th>
-                    <th className="px-5 py-2.5 font-medium">% cita</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-line">
-                  {adGaps.map((a) => {
-                    const adHref = (etapa?: string) => `/leads?${qs}&anuncio=${a.key}${etapa ? `&etapa=${etapa}` : ""}`;
-                    const num = (n: number, etapa?: string) => (n > 0 ? <Link href={adHref(etapa)} className="text-accent hover:underline">{fmtInt(n)}</Link> : "0");
-                    return (
-                      <tr key={a.key}>
-                        <td className="max-w-80 px-5 py-2.5 text-left">
-                          <AdLabel id={a.key} info={adCatalog.get(a.key)} campaign={campaignName.get(a.campaign_id ?? "")} />
+        <section className="grid gap-5 xl:grid-cols-2">
+          <Card title="Meta reporta vs. llegan a GHL, por campaña" flush
+            subtitle="La diferencia fiable. Leads que Meta cuenta y no crearon un contacto nuevo en GHL.">
+            {campaignGaps.length === 0 ? <p className="px-5 pb-5 text-sm text-ink-3">Sin campañas con leads en este rango.</p> : (
+              <div className="relative overflow-x-auto">
+                <table className="w-full text-right text-sm tabular-nums">
+                  <thead className="border-y border-line bg-surface-2/60 text-xs text-ink-3">
+                    <tr>
+                      <th className="px-5 py-2.5 text-left font-medium">Campaña</th>
+                      <th className="px-3 py-2.5 font-medium">Meta</th>
+                      <th className="px-3 py-2.5 font-medium">GHL</th>
+                      <th className="px-5 py-2.5 font-medium">Diferencia</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-line">
+                    {campaignGaps.map((c) => (
+                      <tr key={c.id}>
+                        <td className="max-w-72 px-5 py-2.5 text-left">
+                          <span className="block truncate text-ink" title={c.name}>{c.name}</span>
+                          {c.landing && <span className="text-xs text-ink-3">Landing</span>}
                         </td>
-                        <td className="border-l border-line px-3 py-2.5">{fmtInt(a.leads_reported)}</td>
-                        <td className="px-3 py-2.5">{num(a.leads_ghl)}</td>
-                        <td className={`px-3 py-2.5 font-medium ${a.gap > 0 ? "text-critical" : "text-ink-2"}`}>
-                          {a.gap > 0 ? `−${fmtInt(a.gap)}` : a.gap < 0 ? `+${fmtInt(-a.gap)}` : "0"}
+                        <td className="px-3 py-2.5">{fmtInt(c.meta)}</td>
+                        <td className="px-3 py-2.5">
+                          {c.ghl > 0 && c.id ? <Link href={`/leads?from=${from}&to=${to}&camp=${c.id}`} className="text-accent hover:underline">{fmtInt(c.ghl)}</Link> : fmtInt(c.ghl)}
                         </td>
-                        <td className="border-l border-line px-3 py-2.5">{num(a.leads_responded, "respondio")}</td>
-                        <td className="px-3 py-2.5 font-medium text-ink">{fmtPct(ratio(a.leads_responded, a.leads_ghl))}</td>
-                        <td className="px-3 py-2.5">{num(a.opps_appointment, "cita")}</td>
-                        <td className="px-5 py-2.5 text-ink-2">{fmtPct(ratio(a.opps_appointment, a.leads_ghl))}</td>
+                        <td className={`px-5 py-2.5 font-medium ${c.gap > 0 ? "text-critical" : "text-ink-2"}`}>
+                          {c.gap > 0 ? `−${fmtInt(c.gap)}` : c.gap < 0 ? `+${fmtInt(-c.gap)}` : "0"}
+                        </td>
                       </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-              <p className="border-t border-line px-5 py-2 text-xs text-ink-3">
-                Los números en azul llevan a la lista de esos leads. Más en GHL que en Meta (+) suele ser Meta corrigiendo cifras o leads
-                atribuidos a un día distinto. En leads de landing el anuncio exacto es estimado (la campaña sí es la real).
-              </p>
-            </div>
-          )}
-        </Card>
+                    ))}
+                  </tbody>
+                </table>
+                <p className="border-t border-line px-5 py-2 text-xs text-ink-3">
+                  En campañas de landing, lo que falta suele ser gente que ya existía en GHL (mismo teléfono o correo: no se crea un contacto
+                  nuevo) o que Meta contó aunque no terminó el formulario.
+                </p>
+              </div>
+            )}
+          </Card>
 
-        <section>
           <Card title="Leads sin estado, por campaña" flush
             subtitle="Si una campaña tiene casi todos sus leads sin estado, el formulario guarda el estado en un campo que no se está leyendo.">
             {campaignsWithGaps.length === 0 ? <p className="px-5 pb-5 text-sm text-ink-3">Todos los leads tienen estado.</p> : (
@@ -157,6 +157,64 @@ export default async function CalidadPage({ searchParams }: { searchParams: Sear
             )}
           </Card>
         </section>
+
+        <Card title="Por anuncio: lo que reporta Meta y lo que pasó en el CRM" flush
+          subtitle="Diferencia = leads que Meta cobra y no aparecen en GHL con ese anuncio. A la derecha, qué hicieron los que sí llegaron.">
+          {adGaps.length === 0 ? <p className="px-5 pb-5 text-sm text-ink-3">Sin anuncios con leads en este rango.</p> : (
+            <div className="relative overflow-x-auto">
+              <table className="w-full text-right text-sm tabular-nums">
+                <thead className="bg-surface-2/60 text-xs text-ink-3">
+                  <tr className="border-t border-line text-[11px] uppercase tracking-wide">
+                    <th />
+                    <th colSpan={3} className="border-l border-line px-3 py-2 text-center font-medium">¿Llegaron los leads?</th>
+                    <th colSpan={4} className="border-l border-line px-3 py-2 text-center font-medium">¿Qué hicieron en el CRM?</th>
+                  </tr>
+                  <tr className="border-y border-line">
+                    <th className="px-5 py-2.5 text-left font-medium">Anuncio</th>
+                    <th className="border-l border-line px-3 py-2.5 font-medium">Meta</th>
+                    <th className="px-3 py-2.5 font-medium">GHL</th>
+                    <th className="px-3 py-2.5 font-medium">Diferencia</th>
+                    <th className="border-l border-line px-3 py-2.5 font-medium">Respondieron</th>
+                    <th className="px-3 py-2.5 font-medium">% respuesta</th>
+                    <th className="px-3 py-2.5 font-medium">Con cita</th>
+                    <th className="px-5 py-2.5 font-medium">% cita</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-line">
+                  {adGaps.map((a) => {
+                    const adHref = (etapa?: string) => `/leads?${qs}&anuncio=${a.key}${etapa ? `&etapa=${etapa}` : ""}`;
+                    const approx = a.estimated ? <span className="mr-0.5 text-ink-3" title="Estimado: la landing no manda el anuncio">≈</span> : null;
+                    const num = (n: number, etapa?: string) => (n > 0 ? <>{approx}<Link href={adHref(etapa)} className="text-accent hover:underline">{fmtInt(n)}</Link></> : "0");
+                    return (
+                      <tr key={a.key}>
+                        <td className="max-w-80 px-5 py-2.5 text-left">
+                          <AdLabel id={a.key} info={adCatalog.get(a.key)} campaign={campaignName.get(a.campaign_id ?? "")} />
+                        </td>
+                        <td className="border-l border-line px-3 py-2.5">{fmtInt(a.leads_reported)}</td>
+                        <td className="px-3 py-2.5">{num(a.leads_ghl)}</td>
+                        {a.estimated
+                          ? <td className="px-3 py-2.5 text-xs text-ink-3" title="El reparto entre anuncios es estimado: mira la diferencia de la campaña arriba">ver campaña</td>
+                          : (
+                            <td className={`px-3 py-2.5 font-medium ${a.gap > 0 ? "text-critical" : "text-ink-2"}`}>
+                              {a.gap > 0 ? `−${fmtInt(a.gap)}` : a.gap < 0 ? `+${fmtInt(-a.gap)}` : "0"}
+                            </td>
+                          )}
+                        <td className="border-l border-line px-3 py-2.5">{num(a.leads_responded, "respondio")}</td>
+                        <td className="px-3 py-2.5 font-medium text-ink">{fmtPct(ratio(a.leads_responded, a.leads_ghl))}</td>
+                        <td className="px-3 py-2.5">{num(a.opps_appointment, "cita")}</td>
+                        <td className="px-5 py-2.5 text-ink-2">{fmtPct(ratio(a.opps_appointment, a.leads_ghl))}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+              <p className="border-t border-line px-5 py-2 text-xs text-ink-3">
+                Los números en azul llevan a la lista de esos leads. Más en GHL que en Meta (+) suele ser Meta corrigiendo cifras o leads
+                atribuidos a un día distinto.{hasEstimated && " ≈ = campañas de landing: la landing no manda el anuncio, así que el reparto entre sus anuncios es estimado; su diferencia real está en la tabla por campaña."}
+              </p>
+            </div>
+          )}
+        </Card>
       </div>
     );
   } catch (error) {
