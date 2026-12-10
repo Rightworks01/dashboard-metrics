@@ -340,7 +340,10 @@ parámetro: `getCampaignOptions(from, to, agentId)`). 2) La 2 solo usa de la 1 t
   le queda), fila «Sin agente asignado — no se cobra a nadie», PDF. Desde 2026-12-10 (pedido de la dueña) también reporta el
   gasto de las campañas que gastaron SIN traer leads en el rango (`campaigns_spend_without_leads(from, to)`, migración del mismo
   nombre; no se cobra a nadie): tarjeta «Gasto total en Meta», fila «Campañas sin leads» y tabla «Campañas que gastaron sin
-  traer leads». Consumido por agentes + sin agente + campañas sin leads = gasto total de Meta del rango. Reemplazó al viejo `/gastos` (repartía el gasto de cada
+  traer leads». Consumido por agentes + sin agente + campañas sin leads = gasto total de Meta del rango.
+  · Ese gasto de campañas sin leads NUNCA se muestra a un agente («Mi consumo»). En «Presupuesto por agente» (admin) sale la
+  tarjeta «Campañas que gastaron sin traer leads» con la nota de que no se le cobra al agente (cobrado $0.00), también en el
+  PDF; se oculta si el admin marca «Ocultar Gasto en Meta» (para mandarle el PDF al agente). Respeta el filtro de línea. Reemplazó al viejo `/gastos` (repartía el gasto de cada
   anuncio entre sus leads; ahora `/gastos` redirige aquí).
   · **Pagos** (tabla `budget_payments`, bucket privado `receipts`, 10 MB, JPG/PNG/WEBP/PDF): `capa1-base/datos/payments.ts`
   (service role; ruta `<agentId>/<uuid>/<archivo>`, el guardado exige que el archivo sea de la carpeta de ese agente) + Server

@@ -84,22 +84,33 @@ export type NoLeadSpend = { campaignId: string; campaignName: string; spend: num
 
 const campaignRow = z.object({ agent_id: z.string().nullable(), campaign_id: z.string(), campaign_name: z.string().nullable(), leads: num, consumed: num });
 
-export async function getAgentsSpend(
-  from: string, to: string, keep: ((campaignId: string, campaignName: string | null) => boolean) | null,
-): Promise<{ rows: AgentSpendRow[]; noLeads: NoLeadSpend[] }> {
+type KeepCampaign = ((campaignId: string, campaignName: string | null) => boolean) | null;
+
+/**
+ * Campañas que gastaron en Meta en el rango sin traer ningún lead al CRM (solo quien ve todo: la función SQL se lo
+ * niega a un agente). Ese gasto no se le cobra a nadie; se reporta a los administradores para que el total cuadre.
+ */
+export async function getCampaignsWithoutLeads(from: string, to: string, keep: KeepCampaign): Promise<NoLeadSpend[]> {
   const supabase = await supabaseServer();
-  const [cons, pays, empty] = await Promise.all([
-    supabase.rpc("agents_consumption_campaigns", { p_from: from, p_to: to }),
-    supabase.from("budget_payments").select("agent_id, amount"),
-    supabase.rpc("campaigns_spend_without_leads", { p_from: from, p_to: to }),
-  ]);
-  if (cons.error) throw new Error(`agents_consumption_campaigns: ${cons.error.message}`);
-  if (pays.error) throw new Error(`budget_payments: ${pays.error.message}`);
-  if (empty.error) throw new Error(`campaigns_spend_without_leads: ${empty.error.message}`);
-  const noLeads = z.array(z.object({ campaign_id: z.string(), campaign_name: z.string().nullable(), spend: num })).parse(empty.data ?? [])
+  const { data, error } = await supabase.rpc("campaigns_spend_without_leads", { p_from: from, p_to: to });
+  if (error) throw new Error(`campaigns_spend_without_leads: ${error.message}`);
+  return z.array(z.object({ campaign_id: z.string(), campaign_name: z.string().nullable(), spend: num })).parse(data ?? [])
     .filter((c) => !keep || keep(c.campaign_id, c.campaign_name))
     .map((c) => ({ campaignId: c.campaign_id, campaignName: c.campaign_name ?? `Campaña ${c.campaign_id}`, spend: c.spend }))
     .sort((a, b) => b.spend - a.spend);
+}
+
+export async function getAgentsSpend(
+  from: string, to: string, keep: KeepCampaign,
+): Promise<{ rows: AgentSpendRow[]; noLeads: NoLeadSpend[] }> {
+  const supabase = await supabaseServer();
+  const [cons, pays, noLeads] = await Promise.all([
+    supabase.rpc("agents_consumption_campaigns", { p_from: from, p_to: to }),
+    supabase.from("budget_payments").select("agent_id, amount"),
+    getCampaignsWithoutLeads(from, to, keep),
+  ]);
+  if (cons.error) throw new Error(`agents_consumption_campaigns: ${cons.error.message}`);
+  if (pays.error) throw new Error(`budget_payments: ${pays.error.message}`);
   const paid = new Map<string, number>();
   for (const p of pays.data ?? []) paid.set(p.agent_id as string, (paid.get(p.agent_id as string) ?? 0) + Number(p.amount ?? 0));
   const byAgent = new Map<string, { agentId: string | null; leads: number; consumed: number }>();

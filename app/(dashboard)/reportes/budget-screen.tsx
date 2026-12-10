@@ -7,7 +7,7 @@ import { LiveBadge } from "@visual/componentes/live-badge";
 import { LocalTime } from "@visual/componentes/local-time";
 import { PrintButton } from "@base/acciones/report-actions";
 import { DeletePaymentButton, PaymentUploader, type PaymentActions } from "@base/acciones/payment-uploader";
-import { buildAgentBudget, parseBudget, summarize, type AgentBudget, type BudgetLine } from "@base/datos/agent-budget";
+import { buildAgentBudget, getCampaignsWithoutLeads, parseBudget, summarize, type AgentBudget, type BudgetLine, type NoLeadSpend } from "@base/datos/agent-budget";
 import { listPayments, type Payment } from "@base/datos/payments";
 import { getLiveCpl, type Freshness } from "@base/datos/live";
 import { getCrmUsers } from "@base/datos/crm-users";
@@ -72,6 +72,7 @@ export async function BudgetScreen({ params, mode, ownAgentId, paymentActions }:
   let freshness: Freshness = { spendSyncedAt: null, lastLeadAt: null };
   let result: AgentBudget | null = null;
   let activeCpl: { id: string; name: string; cpl: number | null }[] = [];
+  let noLeads: NoLeadSpend[] = []; // solo admins: campañas que gastaron sin traer leads (no se cobran a nadie)
   let fixedLines = new Map<string, Linea>();
   try {
     [users, fixedLines] = await Promise.all([getCrmUsers(), getFixedLines()]);
@@ -93,6 +94,16 @@ export async function BudgetScreen({ params, mode, ownAgentId, paymentActions }:
   if (agentId) {
     try {
       result = await buildAgentBudget(from, to, agentId, budget);
+      // Solo en la vista de admin (nunca en «Mi consumo») y si no ocultó el gasto de Meta para mandarle el PDF al agente.
+      if (admin && !hide.has("gasto")) {
+        const lineKeep = lineaSel
+          ? (id: string, name: string | null) => {
+            const line = resolveLine(name, fixedLines.get(id)).line;
+            return lineaSel === "sin" ? !line : line === lineaSel;
+          }
+          : null;
+        noLeads = await getCampaignsWithoutLeads(from, to, lineKeep);
+      }
       if (result.lines.length === 0) {
         const options = (await getCampaignOptions(from, to, admin ? null : agentId)).filter((o) => o.active);
         const live = await getLiveCpl(from, to, options.map((o) => o.id));
@@ -409,6 +420,32 @@ export async function BudgetScreen({ params, mode, ownAgentId, paymentActions }:
               ))}
             </ul>
           )}
+        </Card>
+      )}
+
+      {noLeads.length > 0 && (
+        <Card flush title={`Campañas que gastaron sin traer leads · ${fmtMoney(noLeads.reduce((t, c) => t + c.spend, 0))}`}
+          subtitle={`Solo lo ven los administradores. Entre el ${fmtDay(from)} y el ${fmtDay(to)} estas campañas gastaron en Meta pero ningún lead llegó al CRM${lineLabel ? ` (línea ${lineLabel})` : ""}, así que ese gasto no se le cobra a ${agentName} ni a ningún otro agente: no cambia su consumo ni su saldo. Se incluye para que el reporte muestre todo lo gastado en Meta.`}>
+          <div className="relative overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="border-y border-line bg-surface-2/60 text-xs text-ink-3">
+                <tr>
+                  <th className="px-5 py-2 text-left font-medium">Campaña</th>
+                  <th className="px-5 py-2 text-right font-medium">Gasto en Meta</th>
+                  <th className="px-5 py-2 text-right font-medium">Cobrado a {firstName}</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-line">
+                {noLeads.map((c) => (
+                  <tr key={c.campaignId}>
+                    <td className="px-5 py-2 text-left text-ink">{c.campaignName}</td>
+                    <td className="px-5 py-2 text-right tabular-nums text-ink">{fmtMoney(c.spend)}</td>
+                    <td className="px-5 py-2 text-right tabular-nums text-ink-3">$0.00</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </Card>
       )}
 
