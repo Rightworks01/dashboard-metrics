@@ -79,17 +79,27 @@ export async function buildAgentBudget(from: string, to: string, agentId: string
 // Gasto por agente (solo admins): consumo de cada agente por campaña (agents_consumption_campaigns) + lo pagado por
 // cada agente (acumulado, sin filtrar por fecha). `keep` = qué campañas cuentan (p. ej. las de una línea); null = todas.
 export type AgentSpendRow = { agentId: string | null; leads: number; consumed: number; paid: number; remaining: number | null; avgCpl: number | null };
+/** Campaña que gastó en el rango sin traer ningún lead al CRM: su gasto se reporta, pero no se le cobra a nadie. */
+export type NoLeadSpend = { campaignId: string; campaignName: string; spend: number };
 
 const campaignRow = z.object({ agent_id: z.string().nullable(), campaign_id: z.string(), campaign_name: z.string().nullable(), leads: num, consumed: num });
 
-export async function getAgentsSpend(from: string, to: string, keep: ((campaignId: string, campaignName: string | null) => boolean) | null): Promise<AgentSpendRow[]> {
+export async function getAgentsSpend(
+  from: string, to: string, keep: ((campaignId: string, campaignName: string | null) => boolean) | null,
+): Promise<{ rows: AgentSpendRow[]; noLeads: NoLeadSpend[] }> {
   const supabase = await supabaseServer();
-  const [cons, pays] = await Promise.all([
+  const [cons, pays, empty] = await Promise.all([
     supabase.rpc("agents_consumption_campaigns", { p_from: from, p_to: to }),
     supabase.from("budget_payments").select("agent_id, amount"),
+    supabase.rpc("campaigns_spend_without_leads", { p_from: from, p_to: to }),
   ]);
   if (cons.error) throw new Error(`agents_consumption_campaigns: ${cons.error.message}`);
   if (pays.error) throw new Error(`budget_payments: ${pays.error.message}`);
+  if (empty.error) throw new Error(`campaigns_spend_without_leads: ${empty.error.message}`);
+  const noLeads = z.array(z.object({ campaign_id: z.string(), campaign_name: z.string().nullable(), spend: num })).parse(empty.data ?? [])
+    .filter((c) => !keep || keep(c.campaign_id, c.campaign_name))
+    .map((c) => ({ campaignId: c.campaign_id, campaignName: c.campaign_name ?? `Campaña ${c.campaign_id}`, spend: c.spend }))
+    .sort((a, b) => b.spend - a.spend);
   const paid = new Map<string, number>();
   for (const p of pays.data ?? []) paid.set(p.agent_id as string, (paid.get(p.agent_id as string) ?? 0) + Number(p.amount ?? 0));
   const byAgent = new Map<string, { agentId: string | null; leads: number; consumed: number }>();
@@ -106,5 +116,6 @@ export async function getAgentsSpend(from: string, to: string, keep: ((campaignI
     return { ...r, paid: p, remaining: r.agentId && p > 0 ? p - r.consumed : null, avgCpl: r.leads > 0 ? r.consumed / r.leads : null };
   });
   for (const [agentId, p] of paid) if (!out.some((r) => r.agentId === agentId)) out.push({ agentId, leads: 0, consumed: 0, paid: p, remaining: p, avgCpl: null });
-  return out.sort((a, b) => Number(a.agentId === null) - Number(b.agentId === null) || b.consumed - a.consumed);
+  out.sort((a, b) => Number(a.agentId === null) - Number(b.agentId === null) || b.consumed - a.consumed);
+  return { rows: out, noLeads };
 }

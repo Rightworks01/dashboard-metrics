@@ -6,7 +6,7 @@ import { ReportTabs } from "@visual/componentes/report-tabs";
 import { AutoSubmitSelect } from "@visual/componentes/auto-submit-select";
 import { LocalTime } from "@visual/componentes/local-time";
 import { PrintButton } from "@base/acciones/report-actions";
-import { getAgentsSpend, type AgentSpendRow } from "@base/datos/agent-budget";
+import { getAgentsSpend, type AgentSpendRow, type NoLeadSpend } from "@base/datos/agent-budget";
 import { getCrmUsers } from "@base/datos/crm-users";
 import { getFixedLines } from "@base/datos/campaign-lines";
 import { rangePresets, resolveRange } from "@base/datos/metrics";
@@ -22,7 +22,8 @@ export const metadata = { title: "Gasto por agente · Reportes · Right Works" }
 
 // Reportes → «Gasto por agente» (solo admins): TODOS los agentes a la vez, con la misma regla que «Mi consumo»
 // (cada lead asignado al CPL real de su campaña en el rango) y lo pagado por cada uno (acumulado). `?linea=` filtra
-// las campañas de una línea de trabajo (o `sin`).
+// las campañas de una línea de trabajo (o `sin`). También reporta el gasto de las campañas que no trajeron leads (no se
+// cobra a nadie) para que el total cuadre con lo gastado en Meta.
 type SearchParams = Promise<{ from?: string; to?: string; linea?: string }>;
 const input = "w-full rounded-lg border border-line bg-surface px-2.5 py-1.5 text-sm text-ink shadow-sm outline-none focus:border-accent";
 const th = "px-3 py-2 text-right font-medium";
@@ -39,6 +40,7 @@ export default async function GastoPorAgentePage({ searchParams }: { searchParam
   after(refreshMetaSpendIfStale);
 
   let rows: AgentSpendRow[];
+  let noLeads: NoLeadSpend[];
   let names: Map<string, string>;
   try {
     const [users, fixed] = await Promise.all([getCrmUsers(), getFixedLines()]);
@@ -49,7 +51,7 @@ export default async function GastoPorAgentePage({ searchParams }: { searchParam
         return lineaSel === "sin" ? !line : line === lineaSel;
       }
       : null;
-    rows = await getAgentsSpend(from, to, keep);
+    ({ rows, noLeads } = await getAgentsSpend(from, to, keep));
   } catch (error) {
     logError("reportes.agentes", error, { from, to, lineaSel });
     return <ErrorNote scope="reportes.agentes" what="el gasto por agente" />;
@@ -58,7 +60,8 @@ export default async function GastoPorAgentePage({ searchParams }: { searchParam
   const agents = rows.filter((r) => r.agentId);
   const unassigned = rows.find((r) => !r.agentId);
   const tot = agents.reduce((t, r) => ({ leads: t.leads + r.leads, consumed: t.consumed + r.consumed, paid: t.paid + r.paid }), { leads: 0, consumed: 0, paid: 0 });
-  const withLeads = agents.filter((r) => r.leads > 0).length;
+  const noLeadSpend = noLeads.reduce((t, c) => t + c.spend, 0);
+  const totalSpend = tot.consumed + (unassigned?.consumed ?? 0) + noLeadSpend; // = gasto de Meta del rango
   const generatedAt = new Date().toISOString();
 
   return (
@@ -118,14 +121,15 @@ export default async function GastoPorAgentePage({ searchParams }: { searchParam
       <section className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <Kpi label="Consumido por los agentes" value={fmtMoney(tot.consumed)} accent hint={`${fmtInt(tot.leads)} leads asignados`} />
         <Kpi label="Pagado (registrado)" value={fmtMoney(tot.paid)} hint="Suma de los pagos de todos los agentes" />
-        <Kpi label="Agentes con leads" value={fmtInt(withLeads)} hint={`en ${fmtDay(from)} – ${fmtDay(to)}`} />
+        <Kpi label="Gasto total en Meta" value={fmtMoney(totalSpend)}
+          hint={noLeadSpend > 0 ? `${fmtMoney(noLeadSpend)} en campañas sin leads` : "Todas las campañas trajeron leads"} />
         <Kpi label="Leads sin agente" value={fmtInt(unassigned?.leads ?? 0)} critical={(unassigned?.leads ?? 0) > 0}
           hint={`${fmtMoney(unassigned?.consumed ?? 0)} que no se cobran a nadie`} href={`/leads?from=${from}&to=${to}&camp=todas&agente=sin`} />
       </section>
 
       <Card flush title={`Por agente · ${fmtInt(agents.length)}`}
         subtitle="Pulsa un agente para ver su detalle (campaña por campaña, sus leads y sus pagos) en Presupuesto por agente.">
-        {rows.length === 0 ? <p className="px-5 pb-5 text-sm text-ink-3">Sin leads asignados ni pagos en este rango.</p> : (
+        {rows.length === 0 && noLeads.length === 0 ? <p className="px-5 pb-5 text-sm text-ink-3">Sin leads asignados ni pagos en este rango.</p> : (
           <div className="relative overflow-x-auto">
             <table className="w-full text-sm">
               <thead className="border-y border-line bg-surface-2/60 text-xs text-ink-3">
@@ -176,11 +180,55 @@ export default async function GastoPorAgentePage({ searchParams }: { searchParam
                     <td className="px-5 py-2" />
                   </tr>
                 )}
+                {noLeadSpend > 0 && (
+                  <tr className="font-normal text-ink-3">
+                    <td className="px-5 py-2 text-left">
+                      <a href="#campanas-sin-leads" className="hover:text-accent">Campañas sin leads ({fmtInt(noLeads.length)}) — no se cobra a nadie</a>
+                    </td>
+                    <td className={td}>0</td>
+                    <td className={td}>—</td>
+                    <td className={td}>{fmtMoney(noLeadSpend)}</td>
+                    <td className={td} />
+                    <td className="px-5 py-2" />
+                  </tr>
+                )}
+                <tr className="border-t border-line">
+                  <td className="px-5 py-2 text-left text-ink">Gasto total en Meta</td>
+                  <td className={td}>{fmtInt(tot.leads + (unassigned?.leads ?? 0))}</td>
+                  <td className={td} />
+                  <td className={`${td} text-ink`}>{fmtMoney(totalSpend)}</td>
+                  <td className={td} />
+                  <td className="px-5 py-2" />
+                </tr>
               </tfoot>
             </table>
           </div>
         )}
       </Card>
+
+      {noLeads.length > 0 && (
+        <Card id="campanas-sin-leads" flush title={`Campañas que gastaron sin traer leads · ${fmtMoney(noLeadSpend)}`}
+          subtitle="Gastaron en Meta en estas fechas pero ningún lead llegó al CRM, así que ese gasto no se le cobra a ningún agente. Se muestra para que el total cuadre con lo gastado en Meta.">
+          <div className="relative overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="border-y border-line bg-surface-2/60 text-xs text-ink-3">
+                <tr>
+                  <th className="px-5 py-2 text-left font-medium">Campaña</th>
+                  <th className="px-5 py-2 text-right font-medium">Gasto en Meta</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-line">
+                {noLeads.map((c) => (
+                  <tr key={c.campaignId}>
+                    <td className="px-5 py-2 text-left text-ink">{c.campaignName}</td>
+                    <td className="px-5 py-2 text-right tabular-nums text-ink">{fmtMoney(c.spend)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Card>
+      )}
     </div>
   );
 }

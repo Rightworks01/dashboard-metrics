@@ -337,7 +337,10 @@ parámetro: `getCampaignOptions(from, to, agentId)`). 2) La 2 solo usa de la 1 t
   elegir): con una línea, TODO (consumido, le queda, % usado, alcanza para, tabla, leads, explicación) es de esa línea y el
   presupuesto se compara completo; franja «<Línea> vs. todas las líneas». También en «Gasto por agente».
   · **Reportes → «Gasto por agente»** (`/reportes/agentes`): todos los agentes (leads asignados, CPL promedio, consumido, pagado,
-  le queda), fila «Sin agente asignado — no se cobra a nadie», PDF. Reemplazó al viejo `/gastos` (repartía el gasto de cada
+  le queda), fila «Sin agente asignado — no se cobra a nadie», PDF. Desde 2026-12-10 (pedido de la dueña) también reporta el
+  gasto de las campañas que gastaron SIN traer leads en el rango (`campaigns_spend_without_leads(from, to)`, migración del mismo
+  nombre; no se cobra a nadie): tarjeta «Gasto total en Meta», fila «Campañas sin leads» y tabla «Campañas que gastaron sin
+  traer leads». Consumido por agentes + sin agente + campañas sin leads = gasto total de Meta del rango. Reemplazó al viejo `/gastos` (repartía el gasto de cada
   anuncio entre sus leads; ahora `/gastos` redirige aquí).
   · **Pagos** (tabla `budget_payments`, bucket privado `receipts`, 10 MB, JPG/PNG/WEBP/PDF): `capa1-base/datos/payments.ts`
   (service role; ruta `<agentId>/<uuid>/<archivo>`, el guardado exige que el archivo sea de la carpeta de ese agente) + Server
