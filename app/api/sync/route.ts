@@ -4,7 +4,7 @@ import { myAccess } from "@cuentas/auth";
 import { reconcileGhl } from "@base/conexiones/ghl/reconcile";
 import { logError, logInfo } from "@base/conexiones/log";
 import { syncMetaCampaigns } from "@base/conexiones/meta/campaigns";
-import { syncMetaAds } from "@base/conexiones/meta/sync";
+import { reconcileMetaSpend, syncMetaAds } from "@base/conexiones/meta/sync";
 import { refreshMetrics } from "@base/conexiones/supabase/admin";
 import { isSameOrigin } from "@base/conexiones/origin";
 import { takeSyncSlot } from "@base/conexiones/sync-cooldown";
@@ -14,7 +14,7 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 300;
 
 // Botones "Sincronizar GHL / Meta" del menú: lo mismo que los crons, a pedido, con la sesión de Supabase en vez de
-// CRON_SECRET. Ventanas de un run normal: 26 h en GHL, 3 días en Meta.
+// CRON_SECRET. Ventanas: 26 h en GHL; en Meta, el admin revisa 30 días + el cuadre con el total de Meta.
 // Todas las cuentas (`sincronizar_basico`); quien no es admin tiene una espera compartida (Meta 2 min, GHL 10 min:
 // si alguien del equipo sincronizó hace poco no se vuelve a pedir), Meta solo de ayer+hoy, y un resumen sin cifras
 // de la cuenta.
@@ -49,12 +49,22 @@ export async function POST(req: Request) {
           : "Listo: leads, mensajes y citas al día.",
       });
     }
-    const [ads, campaigns] = await Promise.all([syncMetaAds(admin ? 3 : 2), syncMetaCampaigns()]);
+    const [ads, campaigns] = await Promise.all([syncMetaAds(admin ? 30 : 2), syncMetaCampaigns()]);
+    const check = admin
+      ? await reconcileMetaSpend().catch((error) => {
+          logError("sync.manual.meta.reconcile", error, { user: access.email });
+          return null;
+        })
+      : null;
     await refreshMetrics();
-    logInfo("sync.manual.meta", { user: access.email, admin, ...ads, ...campaigns });
+    logInfo("sync.manual.meta", { user: access.email, admin, ...ads, ...campaigns, check });
     return NextResponse.json({
       ok: true,
-      summary: admin ? `${campaigns.campaigns} campañas · ${ads.rows} filas de anuncios (${ads.since} → ${ads.until})` : "Listo: gasto de Meta y CPL al día.",
+      summary: admin
+        ? `${campaigns.campaigns} campañas · ${ads.rows} filas de anuncios (${ads.since} → ${ads.until}) · ${
+            !check ? "cuadre con Meta: no se pudo hacer" : check.mismatches ? `${check.mismatches} campaña(s) no cuadran con Meta (ver Calidad de datos)` : "el gasto cuadra con Meta"
+          }`
+        : "Listo: gasto de Meta y CPL al día.",
     });
   } catch (error) {
     logError(`sync.manual.${job}`, error, { user: access.email });

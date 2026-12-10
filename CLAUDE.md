@@ -153,7 +153,7 @@ parámetro: `getCampaignOptions(from, to, agentId)`). 2) La 2 solo usa de la 1 t
   ventana, `meta-link-button.tsx`); al día siguiente la ventana cambia y, si sigue roto, vuelve a salir.
 - **Sincronizar a pedido** (TODAS las cuentas, permiso `sincronizar_basico`): botones "GHL" / "Meta" en el pie del menú
   (`capa1-base/acciones/sync-buttons.tsx`) → `POST /api/sync?job=ghl|meta` (sesión de Supabase, maxDuration 300):
-  `reconcileGhl(26)` o `syncMetaAds(3)` + `syncMetaCampaigns()`, y después `refreshMetrics()`. Mismo trabajo que los crons,
+  `reconcileGhl(26)` o `syncMetaAds(30)` + `reconcileMetaSpend()` + `syncMetaCampaigns()`, y después `refreshMetrics()`. Mismo trabajo que los crons,
   sin CRON_SECRET. Admin (`sincronizar`): sin espera y con cifras. El resto: espera compartida (`takeSyncSlot` en
   `capa1-base/conexiones/sync-cooldown.ts`, `sync_state.manual_sync_<job>_at`; GHL 10 min, Meta 2 min), Meta `syncMetaAds(2)` y
   resumen sin cifras («Listo: gasto de Meta y CPL al día.»). Si la conexión se corta, el botón avisa y recarga la página al minuto.
@@ -377,6 +377,14 @@ parámetro: `getCampaignOptions(from, to, agentId)`). 2) La 2 solo usa de la 1 t
   "Meta reporta vs. llegan a GHL, por campaña". Desde el 25/11/2026 los leads de landing los crea la landing de Vercel por
   API (Survey 5 ya no recibe envíos), así que el campo oculto del survey no se llena: el custom field "Meta Campaign ID"
   (`ZM500RkE5yDJXR9vRg4s`) lo tiene que enviar la landing con el `utm_id` (pendiente de quien la mantiene).
+- **Gasto de Meta = cuadre con el total de Meta** (2026-12-10, a pedido de la dueña: el dashboard daba ~$22 menos que el
+  administrador de anuncios en las campañas encendidas). `capa1-base/conexiones/meta/sync.ts`: 1) el cron nocturno revisa 30 días
+  (antes 3; Meta corrige el gasto hasta ~28 días después) y el admin con «Sincronizar Meta» también; 2) Insights se pide con
+  `ad.effective_status` IN todos los estados (incluye ARCHIVED/DELETED; si Meta rechaza el filtro se repite sin él y se registra);
+  3) `reconcileMetaSpend()`: total por campaña de Meta (`level=campaign`, `date_preset=maximum`) vs. suma guardada
+  (`meta_spend_by_campaign()`, migración del mismo nombre, solo service role); las que difieren > $0.05 se re-descargan desde su
+  primer día y lo que siga sin cuadrar queda en `sync_state.meta_spend_check` (JSON) → tarjeta «Gasto: dashboard vs. Meta» en
+  Calidad de datos (`getSpendCheck`, `capa1-base/datos/spend-check.ts`). El gasto de HOY siempre puede ir unas horas atrás.
 - Rango por defecto los primeros 7 días del mes (`EARLY_MONTH_DAYS` en `resolveRange`): últimos 30 días, no "este mes".
 - El reporte de seguimiento muestra en el encabezado (y en el CSV) los NOMBRES de las campañas filtradas (vacío = todas).
 - **Agente asignado después de crear el contacto**: GHL suele asignar (rotación/workflow) segundos DESPUÉS del

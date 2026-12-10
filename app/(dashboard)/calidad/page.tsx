@@ -2,7 +2,9 @@ import { accesoA } from "@cuentas/roles";
 import Link from "next/link";
 import { Card, ErrorNote, Kpi, NoAccessNote, PageHeader } from "@visual/componentes/ui";
 import { agentScope } from "@cuentas/auth";
-import { fmtInt, fmtPct } from "@base/util/format";
+import { fmtInt, fmtMoney, fmtPct } from "@base/util/format";
+import { getSpendCheck } from "@base/datos/spend-check";
+import { LocalTime } from "@visual/componentes/local-time";
 import { getLeads } from "@base/datos/leads";
 import { logError } from "@base/conexiones/log";
 import { AdLabel, TopAds } from "@visual/componentes/ad-quality";
@@ -26,13 +28,14 @@ export default async function CalidadPage({ searchParams }: { searchParams: Sear
   const qs = `from=${from}&to=${to}${campQuery(scope)}`;
 
   try {
-    const [leads, ads, catalog, options, adCatalog, estimatedCampaigns] = await Promise.all([
+    const [leads, ads, catalog, options, adCatalog, estimatedCampaigns, spendCheck] = await Promise.all([
       getLeads({ from, to, campaigns: camps, filter: "todos" }),
       getRollup(from, to, "ad", camps),
       getCampaigns(),
       getCampaignOptions(from, to, scopeAgent),
       getAdCatalog(),
       getEstimatedCampaignIds(),
+      getSpendCheck(),
     ]);
     const now = Date.now();
     const noState = leads.filter((l) => !l.state_code);
@@ -86,6 +89,43 @@ export default async function CalidadPage({ searchParams }: { searchParams: Sear
           <Kpi label="Sin estado reconocible" value={fmtInt(noState.length)} hint={`${fmtPct(ratio(noState.length, leads.length))} de los leads`} />
           <Kpi label="Sin agente asignado" value={fmtInt(noAgent.length)} hint={`${fmtPct(ratio(noAgent.length, leads.length))} de los leads`} />
         </section>
+
+        <Card title="Gasto: dashboard vs. Meta" flush={!!spendCheck?.mismatches.length}
+          subtitle="Cada noche se compara el gasto total de cada campaña en Meta con lo que tiene el dashboard; si no cuadra, se vuelve a descargar esa campaña completa.">
+          {!spendCheck ? (
+            <p className="text-sm text-ink-3">Todavía no se ha hecho ningún cuadre (se hace esta noche o al pulsar «Sincronizar Meta» como admin).</p>
+          ) : spendCheck.mismatches.length === 0 ? (
+            <p className="text-sm text-ink-2">✓ El gasto de todas las campañas cuadra con Meta. Último cuadre: <LocalTime iso={spendCheck.checked_at} />.</p>
+          ) : (
+            <div className="relative overflow-x-auto">
+              <p className="mx-5 mb-2 text-xs text-ink-3">Último cuadre: <LocalTime iso={spendCheck.checked_at} />.</p>
+              <p className="mx-5 mb-3 rounded-lg bg-warning-soft px-3 py-2 text-sm text-warning-ink">
+                {spendCheck.mismatches.length === 1 ? "1 campaña no cuadra" : `${spendCheck.mismatches.length} campañas no cuadran`} con
+                Meta aun después de volver a descargarla. Si una campaña sigue encendida, puede ser solo el gasto de las últimas horas.
+              </p>
+              <table className="w-full text-right text-sm tabular-nums">
+                <thead className="border-y border-line bg-surface-2/60 text-xs text-ink-3">
+                  <tr>
+                    <th className="px-5 py-2.5 text-left font-medium">Campaña</th>
+                    <th className="px-3 py-2.5 font-medium">Meta</th>
+                    <th className="px-3 py-2.5 font-medium">Dashboard</th>
+                    <th className="px-5 py-2.5 font-medium">Diferencia</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-line">
+                  {spendCheck.mismatches.map((m) => (
+                    <tr key={m.campaign_id}>
+                      <td className="max-w-72 truncate px-5 py-2.5 text-left">{m.name ?? campaignName.get(m.campaign_id) ?? "Campaña sin nombre"}</td>
+                      <td className="px-3 py-2.5">{fmtMoney(m.meta)}</td>
+                      <td className="px-3 py-2.5">{fmtMoney(m.dashboard)}</td>
+                      <td className="px-5 py-2.5 font-medium">{fmtMoney(m.diff)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Card>
 
         <Card title="Qué videos traen a los leads que responden"
           subtitle="Cruce entre el CRM y Meta: de qué anuncio vino cada lead que respondió o agendó cita.">
