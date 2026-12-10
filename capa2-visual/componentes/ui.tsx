@@ -131,11 +131,11 @@ export function ErrorNote({ scope, what }: { scope: string; what: string }) {
 }
 
 /** Pantalla restringida (Campañas / Anuncios): el usuario es del equipo pero no tiene acceso. */
-export function NoAccessNote({ what }: { what: string }) {
+export function NoAccessNote({ what, note }: { what: string; note?: string }) {
   return (
     <div className="card mx-auto mt-10 max-w-sm p-6 text-center">
       <h1 className="text-lg font-semibold text-ink">Sin acceso</h1>
-      <p className="mt-2 text-sm text-ink-2">{what} solo está disponible para el administrador de la cuenta.</p>
+      <p className="mt-2 text-sm text-ink-2">{note ?? `${what} solo está disponible para el administrador de la cuenta.`}</p>
     </div>
   );
 }

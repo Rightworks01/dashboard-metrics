@@ -2,6 +2,7 @@
 
 // Client Component: la ficha se posiciona en coordenadas de pantalla (position: fixed) para que
 // no la recorten las tablas con scroll. Se abre al pasar el mouse o al enfocar con teclado.
+import { agentLabel } from "@base/util/agente";
 import Link from "next/link";
 import { useRef, useState } from "react";
 import { LocalTime } from "@visual/componentes/local-time";
@@ -62,7 +63,7 @@ export function LeadName({ lead, href }: { lead: Lead; href?: string }) {
             <Row label="Ad set ID" value={lead.adset_id} mono />
             <Row label="Ad ID" value={lead.ad_id} mono />
             <Row label="Contacto GHL" value={lead.id_ghl} mono />
-            <Row label="Agente" value={lead.agent_name ?? lead.assigned_to} />
+            <Row label="Agente" value={agentLabel(lead.agent_name, lead.assigned_to, "Sin asignar")} />
             {/* Ya viene resuelto: el campo de estado que tenga valor ("Estado", "States" o el State estándar) */}
             <Row label="State / States"
               value={lead.state ? (lead.state_code && lead.state_code !== lead.state ? `${lead.state} (${lead.state_code})` : lead.state) : null} />

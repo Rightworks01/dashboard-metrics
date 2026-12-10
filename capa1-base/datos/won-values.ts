@@ -33,7 +33,7 @@ export async function saveWinValueOp(form: FormData, by: string): Promise<WinVal
       if (error) throw error;
     }
     logInfo("reportes.saveWinValue", { opportunityId, cleared: value === "", user: by });
-    revalidatePath("/reportes");
+    revalidatePath("/reportes", "layout");
     return { ok: true };
   } catch (error) {
     logError("reportes.saveWinValue", error);

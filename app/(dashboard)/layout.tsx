@@ -22,7 +22,7 @@ export default async function DashboardLayout({ children }: { children: ReactNod
     <div className="flex min-h-screen flex-col md:flex-row">
       <Suspense>
         <Sidebar email={access.email || null} allowed={seccionesPermitidas(access)} signOut={signOut}
-          tools={puede(access, "sincronizar") ? <SyncButtons /> : null} />
+          tools={puede(access, "sincronizar_basico") ? <SyncButtons /> : null} />
       </Suspense>
       <main className="min-w-0 flex-1 px-4 py-6 sm:px-6 lg:px-8">
         <div className="mx-auto max-w-7xl">

@@ -28,7 +28,7 @@ export function ReportForm({ from, to, camp, agents, initial }: {
   const total = visible.reduce((s, r) => s + (Number(r.amount.replace(/[$,\s]/g, "")) || 0), 0);
 
   return (
-    <form method="get" action="/reportes" className="card space-y-5 p-5 print:hidden">
+    <form method="get" action="/reportes/campanas" className="card space-y-5 p-5 print:hidden">
       <input type="hidden" name="from" value={from} />
       <input type="hidden" name="to" value={to} />
       {camp && <input type="hidden" name="camp" value={camp} />}

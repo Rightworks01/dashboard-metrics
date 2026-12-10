@@ -1,3 +1,4 @@
+import { agentLabel } from "@base/util/agente";
 import { puede } from "@cuentas/roles";
 import { myAccess } from "@cuentas/auth";
 import { logError } from "@base/conexiones/log";
@@ -38,7 +39,7 @@ export async function GET(req: Request) {
     rows.push(line(r.investment, r.total?.leads_reported ?? 0, r.total?.leads_ghl ?? 0, r.totals.responded, r.totals.citas, r.totals.showed, r.totals.wins,
       r.total?.cpl_real ?? null, r.totals.citas ? r.investment / r.totals.citas : null, r.breakEvenPerWin));
     rows.push("", line("POR AGENTE"), line("Agente", "Leads", "Contactado ≤5 min", "Sin contacto +24h", "Respondieron", "Citas", "Asistieron", "Ganados", "Valor real recuperado", "Ganados sin valor"));
-    for (const a of r.agents) rows.push(line(a.agent_name ?? (a.agent_id || "Sin agente"), a.leads, a.contacted_5min, a.no_contact_24h, a.responded, a.citas, a.showed, a.won, a.won_value, a.won_without_value));
+    for (const a of r.agents) rows.push(line(agentLabel(a.agent_name, a.agent_id), a.leads, a.contacted_5min, a.no_contact_24h, a.responded, a.citas, a.showed, a.won, a.won_value, a.won_without_value));
     rows.push("", line("INVERSIONISTAS"), line("Inversionista", "Invirtió", "%", "Equilibrio por ganado", "Recuperado real (proporcional)", "Escenario bajo", "Escenario esperado", "Escenario alto", "Según quién cerró (real)", "Según quién cerró (esperado)", "Base de 'quién cerró'"));
     for (const i of r.investors) rows.push(line(i.name, i.invested, i.share, i.breakEvenPerWin, i.proportional.real, i.proportional.scenario?.low ?? null,
       i.proportional.scenario?.mid ?? null, i.proportional.scenario?.high ?? null, i.byCloser.real, i.byCloser.scenario?.mid ?? null, i.closerLabel));

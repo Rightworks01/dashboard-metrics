@@ -1,3 +1,4 @@
+import { agentLabel } from "@base/util/agente";
 import Link from "next/link";
 import { AppointmentIcon } from "@visual/componentes/appointment-status";
 import { LeadName } from "@visual/componentes/lead-card";
@@ -100,7 +101,7 @@ export function LeadsTable({ leads, sort, dir, sortHref, leadHref, wonHref, sele
                 <span className="block truncate text-xs text-ink-3" title={l.campaign_name ?? undefined}>{l.campaign_name ?? "Sin campaña"}</span>
               </td>
               <td className="whitespace-nowrap px-3 py-2.5 text-ink-2"><LocalTime iso={l.created_at} /></td>
-              <td className="truncate px-3 py-2.5 text-ink-2" title={l.agent_name ?? undefined}>{l.agent_name ?? (l.assigned_to ? "…" : "Sin asignar")}</td>
+              <td className="truncate px-3 py-2.5 text-ink-2" title={l.agent_name ?? undefined}>{agentLabel(l.agent_name, l.assigned_to, "Sin asignar")}</td>
               <td className="whitespace-nowrap px-3 py-2.5 text-ink-2">{l.state_code ?? l.state ?? "—"}</td>
               <td className="truncate px-3 py-2.5 text-ink-2" title={l.stage ?? undefined}>
                 {l.opp_status === "won" ? (

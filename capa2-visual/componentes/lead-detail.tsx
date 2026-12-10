@@ -1,3 +1,4 @@
+import { agentLabel } from "@base/util/agente";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { AppointmentBadge } from "@visual/componentes/appointment-status";
@@ -123,7 +124,7 @@ export function LeadDetail({ lead, events, closeHref, leadZone = null, phone = n
             {lead.opp_status === "won" && <span className="rounded bg-good-soft px-1.5 py-0.5 font-medium text-good-ink">Ganado</span>}
             {lead.stage && <span className="rounded bg-surface-2 px-1.5 py-0.5 text-ink-2">{lead.stage}</span>}
             {lead.state && <span className="rounded bg-surface-2 px-1.5 py-0.5 text-ink-2">{lead.state_code ?? lead.state}</span>}
-            <span className="text-ink-3">{lead.agent_name ?? (lead.assigned_to ? "Agente sin nombre" : "Sin agente")}</span>
+            <span className="text-ink-3">{agentLabel(lead.agent_name, lead.assigned_to)}</span>
           </p>
           {phone && (
             <p className="mt-1.5 flex items-center gap-1.5 text-sm">

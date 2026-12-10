@@ -151,10 +151,16 @@ parámetro: `getCampaignOptions(from, to, agentId)`). 2) La 2 solo usa de la 1 t
   a Integraciones de la subcuenta (`GHL_APP_URL` + `/v2/location/<GHL_LOCATION_ID>/settings/lc-integrations`).
   Se va solo cuando los leads vuelven a llegar, o al pulsar el botón (cookie `rw-meta-link-dismissed` = último día de la
   ventana, `meta-link-button.tsx`); al día siguiente la ventana cambia y, si sigue roto, vuelve a salir.
-- **Sincronizar a pedido** (solo `is_admin`): botones "GHL" / "Meta" en el pie del menú (`capa1-base/acciones/sync-buttons.tsx`)
-  → `POST /api/sync?job=ghl|meta` (sesión de Supabase, maxDuration 300): `reconcileGhl(26)` o `syncMetaAds(3)` +
-  `syncMetaCampaigns()`, y después `refreshMetrics()`. Mismo trabajo que los crons, sin CRON_SECRET.
-- **Reportes** (`/reportes`, solo `is_admin`, menú Administración; migración `report`): formulario (`report-form.tsx`, GET:
+- **Sincronizar a pedido** (TODAS las cuentas, permiso `sincronizar_basico`): botones "GHL" / "Meta" en el pie del menú
+  (`capa1-base/acciones/sync-buttons.tsx`) → `POST /api/sync?job=ghl|meta` (sesión de Supabase, maxDuration 300):
+  `reconcileGhl(26)` o `syncMetaAds(3)` + `syncMetaCampaigns()`, y después `refreshMetrics()`. Mismo trabajo que los crons,
+  sin CRON_SECRET. Admin (`sincronizar`): sin espera y con cifras. El resto: espera compartida (`takeSyncSlot` en
+  `capa1-base/conexiones/sync-cooldown.ts`, `sync_state.manual_sync_<job>_at`; GHL 10 min, Meta 2 min), Meta `syncMetaAds(2)` y
+  resumen sin cifras («Listo: gasto de Meta y CPL al día.»). Si la conexión se corta, el botón avisa y recarga la página al minuto.
+- **Reportes** (solo `is_admin`, menú Administración): 4 pestañas (`report-tabs.tsx`) en este orden: Presupuesto por agente
+  (`/reportes`) · Gasto por agente (`/reportes/agentes`) · Campañas e inversión (`/reportes/campanas`) · Seguimiento en el CRM.
+- **Reporte «Campañas e inversión»** (`/reportes/campanas`, antes en `/reportes`; migración `report`; solo rendimiento, sin saldo de
+  presupuesto): formulario (`report-form.tsx`, GET:
   `fuente`=empresa|paquete|cliente|compartida, `inv`/`monto`/`agente` repetidos, `vmin`/`vmax`, `g=1`) → `buildReport`
   (`capa1-base/datos/report.ts`) con rollups + `report_agents` (por agente: leads, ≤5 min, sin contacto +24 h, citas, asistió, ganados,
   valor) + `report_wins`. Valor de un ganado = `won_values.value` (lo carga un ADMIN en la lista de Ganados del reporte,
@@ -162,8 +168,8 @@ parámetro: `getCampaignOptions(from, to, agentId)`). 2) La 2 solo usa de la 1 t
   (inversión ÷ ganados) y, si se da rango, escenarios bajo/esperado/alto. Inversionistas: % por monto; recuperado
   proporcional y "según quién cerró" (ganados del agente vinculado; los no vinculados se reparten el resto). Resumen en
   texto + avisos. PDF = `window.print()` con estilos `@media print` en `capa2-visual/estilos/globals.css` (siempre claro; menú y formulario
-  ocultos); CSV en `/reportes/csv` (mismos parámetros, BOM UTF-8 para Excel).
-- **Reporte de seguimiento en el CRM** (`/reportes/seguimiento`, pestaña junto a "Campañas e inversión" en Reportes,
+  ocultos); CSV en `/reportes/campanas/csv` (mismos parámetros, BOM UTF-8 para Excel).
+- **Reporte de seguimiento en el CRM** (`/reportes/seguimiento`, última pestaña de Reportes,
   `report-tabs.tsx`; mismo permiso `reportes`; migración `followup_report`): `buildFollowupReport` (`capa1-base/datos/followup.ts`)
   con `leads_list` + `followup_lead_activity` (por lead: mensajes humanos/automáticos/del lead, llamadas salientes/contestadas/
   segundos, entrantes perdidas y sin devolver, último contacto) + `followup_appointments` (citas de la cohorte; responsable =
@@ -249,7 +255,7 @@ parámetro: `getCampaignOptions(from, to, agentId)`). 2) La 2 solo usa de la 1 t
   (null = ve todo; nunca ven anuncios). La RLS de contacts/conversations/messages/opportunities/appointments solo les deja sus
   leads (`my_agent_scope()`, `can_see_contact()`); las funciones invoker (leads_list, lead_timeline,
   leads_by_state, sequence_reply_stats, call_stats) quedan filtradas solas y `metrics_rollup` se les niega.
-  En la app (`agentScope()` en `capa3-cuentas/auth.ts`): menú solo Leads, Audiencia y Respuesta; el Resumen redirige a
+  En la app (`agentScope()` en `capa3-cuentas/auth.ts`): menú solo Leads, Audiencia, Respuesta y Mi consumo; el Resumen redirige a
   Leads, Calidad muestra "Sin acceso", Leads fuerza `?agente` y Respuesta solo muestra sus llamadas.
 - Pausar/activar campañas: `POST /api/meta/campaigns/status` (sesión de Supabase; requiere `canSeeAds` y,
   opcionalmente, estar en `META_CONTROL_EMAILS`). Solo campañas presentes en `meta_campaigns` (la cuenta de
@@ -314,10 +320,45 @@ parámetro: `getCampaignOptions(from, to, agentId)`). 2) La 2 solo usa de la 1 t
   formulario del creativo + `questions` con el token de la página; cada pregunta se empareja con el custom field del mismo
   nombre o clave). `getLeadAnswers` filtra por el formulario del lead; si no se conocen sus campos, los deduce (los que llenó
   ≥ la mitad de ese origen y no son de otro formulario). Las tarjetas por pregunta van agrupadas por formulario (`formStats`).
-- **Gasto por agente** (`/gastos`, permiso `gastos` = solo admins, menú Administración; `capa1-base/datos/agent-spend.ts`): la
-  inversión de cada anuncio en el rango se reparte en partes iguales entre los leads que trajo y cada parte se carga al
-  agente del lead. Aparte: leads sin agente y anuncios que gastaron sin leads. Tabla por agente (leads, inversión, % del
-  total, costo por lead / cita / ganado, contactados). Primera versión; la dueña quiere seguir afinándolo.
+- **Consumo de presupuesto por agente** (migraciones `agent_consumption` y `agents_consumption_campaigns`; guía copiada de
+  Camino Brillante). Regla: el consumo de un agente cuenta SOLO los leads de Meta asignados en el CRM a ese agente
+  (`contacts.assigned_to`, nunca followers), cada uno completo, al **CPL real de su campaña en el mismo rango** = gasto de Meta de
+  la campaña ÷ TODOS los leads de esa campaña que llegaron al CRM en el rango (de todos los agentes y sin agente; los sin agente
+  no se cobran a nadie). Rango por fecha de entrada del lead (cohorte, días de la cuenta de Meta). SQL (definer, sin acceso para
+  anon): `agent_consumption(from, to, agent)` (una fila por lead; un agente solo puede pedir el suyo — si no, 42501 — y recibe
+  gasto y total de leads en null), `agents_consumption(from, to)` y `agents_consumption_campaigns(from, to)` (todos, solo quien ve
+  todo; el segundo por campaña, para filtrar por línea), `live_cpl(from, to, campaigns)` (CPL sin gasto, también para agentes,
+  + frescura: último gasto guardado y último lead). Datos: `capa1-base/datos/agent-budget.ts` (`buildAgentBudget`, `summarize`,
+  `getAgentsSpend`) y `capa1-base/datos/live.ts`.
+  · **«Mi consumo»** (`/mi-consumo`, menú Operación, permiso `consumo` = cuentas con `agent_id`) y **Reportes → «Presupuesto por
+  agente»** (`/reportes`, el admin elige el agente y puede ocultar «Gasto en Meta» y «Leads de la campaña» para mandar el PDF):
+  misma pantalla `app/(dashboard)/reportes/budget-screen.tsx` (GET: from, to, agente, presupuesto, ocultar, campana, linea).
+  Presupuesto = suma de TODOS los pagos registrados (o el monto escrito a mano). Tarjetas Presupuesto · Consumido · Le queda / Se
+  pasó por · Alcanza para (≈ N leads al CPL promedio), tabla por campaña (la cifra de leads abre la lista de esos leads con
+  enlace a GHL), «Mis pagos», «Cómo se calcula» y botón «Descargar reporte en PDF» (`window.print()`, con fecha y hora de los
+  datos). Sin leads: «CPL actual de las campañas activas». Aviso amarillo: usar UN solo rango (desde el primer pago hasta hoy);
+  la dueña de CB descartó la «guía de 3 pasos» y abrir por defecto desde el primer pago: no agregarlos.
+  · **«Gasto por línea de trabajo»** (`?linea=vida|comercial|reclutamiento|sin`, `AutoSubmitSelect` en el formulario, se aplica al
+  elegir): con una línea, TODO (consumido, le queda, % usado, alcanza para, tabla, leads, explicación) es de esa línea y el
+  presupuesto se compara completo; franja «<Línea> vs. todas las líneas». También en «Gasto por agente».
+  · **Reportes → «Gasto por agente»** (`/reportes/agentes`): todos los agentes (leads asignados, CPL promedio, consumido, pagado,
+  le queda), fila «Sin agente asignado — no se cobra a nadie», PDF. Reemplazó al viejo `/gastos` (repartía el gasto de cada
+  anuncio entre sus leads; ahora `/gastos` redirige aquí).
+  · **Pagos** (tabla `budget_payments`, bucket privado `receipts`, 10 MB, JPG/PNG/WEBP/PDF): `capa1-base/datos/payments.ts`
+  (service role; ruta `<agentId>/<uuid>/<archivo>`, el guardado exige que el archivo sea de la carpeta de ese agente) + Server
+  Actions `preparePaymentUpload` / `savePayment` / `deletePayment` (`capa3-cuentas/acciones.ts`: un agente solo los suyos, el
+  admin de cualquiera) + `capa1-base/acciones/payment-uploader.tsx`. Si el comprobante es imagen, OCR en el navegador
+  (`tesseract.js`, spa+eng; el motor se descarga de jsDelivr, la imagen no sale) y `parseReceipt` (`capa1-base/util/receipt-parse.ts`)
+  propone monto, fecha y referencia; la persona confirma.
+  · **CPL en vivo**: tarjeta «CPL real por campaña» en Leads (`capa2-visual/componentes/live-cpl.tsx`) e indicador «En vivo»
+  (`live-badge.tsx`, `router.refresh()` cada 60 s con la pestaña visible). Al abrir Leads o el consumo, si el último gasto de
+  Meta guardado tiene más de 30 min, `refreshMetaSpendIfStale` (`capa1-base/conexiones/meta/live.ts`, con `after()`) pide a
+  Meta ayer+hoy (candado de 5 min en `sync_state.meta_live_sync_started_at`).
+  · **Nombres, nunca IDs**: un agente se muestra por su nombre de `crm_users`; si falta, «Usuario de GHL (sin nombre aún)»
+  (`agentLabel` en `capa1-base/util/agente.ts`). Vale para toda pantalla, PDF y CSV.
+  · Pendiente aparte: Meta cuenta como lead también los avisos que GHL le devuelve (píxel / API de conversiones), lo que puede
+  duplicar «Meta reporta». En CB se arregló contando solo el formulario instantáneo; aquí NO se aplicó porque las campañas de
+  landing quedarían en 0. Revisar con datos reales por tipo de campaña antes de cambiar `toRow` en `conexiones/meta/sync.ts`.
 - **Demografía al final de los dos reportes** (y en sus CSV): `StateDemographics` y `AgeDemographics`
   (`capa2-visual/componentes/state-demographics.tsx`) con 4 tarjetas (más leads, más respondieron, más con cita, mejor
   puntaje) y tabla ordenada por puntaje. Puntaje = `PUNTOS_RESPUESTA` (1) por lead que respondió + `PUNTOS_CITA` (3) por

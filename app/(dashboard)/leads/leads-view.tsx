@@ -1,11 +1,16 @@
+import { agentLabel } from "@base/util/agente";
 import Link from "next/link";
+import { after } from "next/server";
+import { refreshMetaSpendIfStale } from "@base/conexiones/meta/live";
+import { getLiveCpl } from "@base/datos/live";
+import { LiveCplCard, type LiveCplItem } from "@visual/componentes/live-cpl";
 import { LeadDetail } from "@visual/componentes/lead-detail";
 import { LeadDrawer } from "@visual/componentes/lead-drawer";
 import { LeadsTable } from "@visual/componentes/leads-table";
 import { UpcomingAppointments } from "@visual/componentes/upcoming-appointments";
 import { FilterSelect, type FilterOption } from "@visual/componentes/filter-select";
 import { Card, ErrorNote, Kpi, PageHeader } from "@visual/componentes/ui";
-import { fmtDuration, fmtInt } from "@base/util/format";
+import { fmtDay, fmtDuration, fmtInt } from "@base/util/format";
 import {
   countLeads, defaultLeadSort, filterLeads, firstContactMs, getAgentName, getContactInfo, getLeads, getUpcomingAppointments, getLeadTimeline, LEAD_FILTERS, parseLeadFilter, parseLeadSort, sortLeads,
   type LeadFilter,
@@ -149,7 +154,7 @@ export async function LeadsView({ searchParams, linea }: { searchParams: LeadsSe
     const agentCounts = new Map<string, { label: string; count: number }>();
     for (const l of forAgents) {
       if (!l.assigned_to) continue;
-      const c = agentCounts.get(l.assigned_to) ?? { label: l.agent_name ?? `Agente ${l.assigned_to}`, count: 0 };
+      const c = agentCounts.get(l.assigned_to) ?? { label: agentLabel(l.agent_name, l.assigned_to), count: 0 };
       c.count++;
       agentCounts.set(l.assigned_to, c);
     }
@@ -159,7 +164,7 @@ export async function LeadsView({ searchParams, linea }: { searchParams: LeadsSe
     const delays = all.map(firstContactMs).filter((d): d is number => d != null).sort((a, b) => a - b);
     const median = delays.length ? delays[Math.floor(delays.length / 2)] : null;
     const agentName = agent === "sin" ? "sin agente asignado"
-      : agent ? (inRange.find((l) => l.assigned_to === agent)?.agent_name ?? (await getAgentName(agent)) ?? "este agente") : null;
+      : agent ? (inRange.find((l) => l.assigned_to === agent)?.agent_name ?? agentLabel(await getAgentName(agent), agent)) : null;
     // Qué recorte se está viendo, en palabras (para el título, el aviso y las tarjetas)
     const stateName = state === "sin" ? "sin estado" : state ? US_STATES[state] : null;
     const scopeParts = [stateName, agentName, ad && `anuncio ${ad}`].filter((x): x is string => !!x);
@@ -170,6 +175,25 @@ export async function LeadsView({ searchParams, linea }: { searchParams: LeadsSe
       ? await Promise.all([getLeadTimeline(selected.id), getContactInfo(selected.id)])
       : [[], { timeZone: null, phone: null }];
     const leadZone = info.timeZone;
+    // CPL en vivo: campañas de los leads de la lista (con su conteo) + las activas de la pestaña sin leads (o las
+    // elegidas en el filtro). Si el gasto de Meta guardado es viejo, se renueva en segundo plano.
+    after(refreshMetaSpendIfStale);
+    const liveCamps = new Map<string, LiveCplItem>();
+    for (const l of all) {
+      if (!l.campaign_id) continue;
+      const c = liveCamps.get(l.campaign_id) ?? { id: l.campaign_id, name: l.campaign_name ?? campaignNames.get(l.campaign_id) ?? `Campaña ${l.campaign_id}`, leads: 0, cpl: null };
+      c.leads++;
+      liveCamps.set(l.campaign_id, c);
+    }
+    for (const o of options) {
+      if ((params.camp && camps.length ? camps.includes(o.id) : o.active) && !liveCamps.has(o.id)) liveCamps.set(o.id, { id: o.id, name: o.name, leads: 0, cpl: null });
+    }
+    const live = await getLiveCpl(from, to, [...liveCamps.keys()]).catch((error) => {
+      logError("leads.liveCpl", error, { from, to });
+      return null;
+    });
+    const liveItems = [...liveCamps.values()].map((c) => ({ ...c, cpl: live?.cpl.get(c.id) ?? null }))
+      .sort((a, b) => b.leads - a.leads || a.name.localeCompare(b.name));
     type Chip = { label: string; clear: Record<string, null> };
     const chips: Chip[] = [];
     if (ad) chips.push({ label: `Anuncio ${ad}`, clear: { anuncio: null } });
@@ -204,6 +228,9 @@ export async function LeadsView({ searchParams, linea }: { searchParams: LeadsSe
             hint={counts.sin_contacto > 0 ? "Nadie les ha escrito ni llamado" : "Todos fueron contactados"} href={href({ etapa: "sin_contacto" })} />
           <Kpi label="1er contacto (mediana)" value={median != null ? fmtDuration(median) : "—"} hint="Desde que entra el lead" accent />
         </section>
+
+        {live && <LiveCplCard items={liveItems} rangeLabel={`${fmtDay(from)} – ${fmtDay(to)}`}
+          spendSyncedAt={live.freshness.spendSyncedAt} lastLeadAt={live.freshness.lastLeadAt} />}
 
         <div className="flex flex-wrap items-center gap-2">
           <nav className="inline-flex flex-wrap rounded-xl border border-line bg-surface p-1 text-sm shadow-sm" aria-label="Etapa">

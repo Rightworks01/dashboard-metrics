@@ -17,7 +17,7 @@ export type TipoDeCuenta = "admin" | "completa" | "sin_anuncios" | "agente";
 export const TIPOS_DE_CUENTA: Record<TipoDeCuenta, { nombre: string; descripcion: string }> = {
   admin: {
     nombre: "Administrador",
-    descripcion: "Todo el dashboard + Publicar, Reportes, Gasto por agente, Accesos y los botones de sincronizar.",
+    descripcion: "Todo el dashboard + Publicar, Reportes (presupuesto y gasto de cada agente), Accesos y los botones de sincronizar sin espera.",
   },
   completa: {
     nombre: "Completa",
@@ -29,7 +29,7 @@ export const TIPOS_DE_CUENTA: Record<TipoDeCuenta, { nombre: string; descripcion
   },
   agente: {
     nombre: "Agente",
-    descripcion: "Solo sus propios leads: Leads, Audiencia y Respuesta.",
+    descripcion: "Solo sus propios leads: Leads, Audiencia, Respuesta y Mi consumo.",
   },
 };
 
@@ -42,8 +42,8 @@ export function tipoDeCuenta(a: Access): TipoDeCuenta {
 /** Secciones del menú y las acciones que piden permiso. */
 export type Permiso =
   | "resumen" | "leads" | "campanas" | "publicar" | "anuncios" | "audiencia" | "respuesta" | "calidad"
-  | "reportes" | "gastos" | "accesos"
-  | "sincronizar"
+  | "consumo" | "reportes" | "accesos"
+  | "sincronizar_basico" | "sincronizar"
   | "lineas";
 
 const REGLAS: Record<Permiso, (a: Access) => boolean> = {
@@ -55,10 +55,11 @@ const REGLAS: Record<Permiso, (a: Access) => boolean> = {
   audiencia: () => true,
   respuesta: () => true,                // un agente solo ve sus llamadas
   calidad: (a) => !a.agentId,
-  reportes: (a) => a.isAdmin,
-  gastos: (a) => a.isAdmin,             // inversión que le corresponde a cada agente
+  consumo: (a) => !!a.agentId,          // «Mi consumo»: solo cuentas limitadas a un agente (siempre el suyo)
+  reportes: (a) => a.isAdmin,           // incluye Presupuesto por agente y Gasto por agente (todos los agentes)
   accesos: (a) => a.isAdmin,
-  sincronizar: (a) => a.isAdmin,        // botones GHL / Meta del menú y POST /api/sync
+  sincronizar_basico: () => true,       // botones GHL / Meta del menú para todos, con espera compartida (Meta 2 min, GHL 10 min)
+  sincronizar: (a) => a.isAdmin,        // sincronizar sin espera y con el resumen en cifras
   lineas: (a) => a.isAdmin,             // asignar la línea de una campaña (Vida / Comercial / Reclutamiento)
 };
 

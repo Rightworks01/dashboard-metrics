@@ -6,7 +6,7 @@ import { useState } from "react";
 type Job = "ghl" | "meta";
 const LABELS: Record<Job, string> = { ghl: "Sincronizar GHL", meta: "Sincronizar Meta" };
 
-/** Botones de sincronización a pedido (solo admins). Pueden tardar hasta unos minutos. */
+/** Botones de sincronización a pedido (todas las cuentas; quien no es admin, con espera compartida). Pueden tardar unos minutos. */
 export function SyncButtons() {
   const router = useRouter();
   const [running, setRunning] = useState<Job | null>(null);
@@ -21,7 +21,9 @@ export function SyncButtons() {
       setResult(res.ok ? { ok: true, text: body.summary ?? "Listo" } : { ok: false, text: body.error ?? "Falló la sincronización" });
       if (res.ok) router.refresh();
     } catch {
-      setResult({ ok: false, text: "Sin conexión con el servidor" });
+      // Una sincronización larga puede cortar la conexión y aun así terminar en el servidor.
+      setResult({ ok: false, text: "La conexión se cortó mientras sincronizaba. Suele terminar igual: recarga la página en 1–2 minutos." });
+      setTimeout(() => window.location.reload(), 60_000);
     } finally {
       setRunning(null);
     }

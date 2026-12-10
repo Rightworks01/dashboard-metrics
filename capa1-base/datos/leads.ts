@@ -49,7 +49,7 @@ const leadRow = z.object({
 export type Lead = z.infer<typeof leadRow> & { state_code: string | null; contact_url: string; conversation_url: string | null };
 
 // Enlaces a GHL. GHL_APP_URL permite usar el dominio white-label de la agencia.
-function ghlLinks(contactId: string, conversationId: string | null) {
+export function ghlLinks(contactId: string, conversationId: string | null) {
   const base = `${process.env.GHL_APP_URL ?? "https://app.gohighlevel.com"}/v2/location/${process.env.GHL_LOCATION_ID ?? ""}`;
   return {
     contact_url: `${base}/contacts/detail/${contactId}`,

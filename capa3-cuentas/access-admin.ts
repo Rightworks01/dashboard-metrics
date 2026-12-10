@@ -1,3 +1,4 @@
+import { agentLabel } from "@base/util/agente";
 import "server-only";
 import { randomBytes } from "node:crypto";
 import type { User } from "@supabase/supabase-js";
@@ -56,7 +57,7 @@ export async function listAccess(agents: Agent[]): Promise<{ members: Member[]; 
       userId: r.user_id,
       email: byId.get(r.user_id)?.email ?? r.email ?? "(sin email)",
       agentId: r.agent_id,
-      agentName: r.agent_id ? (names.get(r.agent_id) ?? `Agente ${r.agent_id}`) : null,
+      agentName: r.agent_id ? agentLabel(names.get(r.agent_id), r.agent_id) : null,
       isAdmin: r.is_admin,
       canSeeAds: r.can_see_ads && !r.agent_id,
       lastSignIn: byId.get(r.user_id)?.last_sign_in_at ?? null,

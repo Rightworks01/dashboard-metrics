@@ -1,3 +1,4 @@
+import { agentLabel } from "@base/util/agente";
 import "server-only";
 import { z } from "zod";
 import { getLeads, type Lead } from "@base/datos/leads";
@@ -47,7 +48,7 @@ export function agentStats(leads: Lead[], now = Date.now()): { total: AgentStats
     };
   };
   const agents = [...groups.entries()]
-    .map(([id, rows]) => build(id || null, id ? (rows[0].agent_name ?? id) : "Sin asignar", rows))
+    .map(([id, rows]) => build(id || null, id ? agentLabel(rows[0].agent_name, id) : "Sin asignar", rows))
     .sort((a, b) => b.leads - a.leads);
   return { total: build(null, "Total", leads), agents };
 }
@@ -92,7 +93,7 @@ export async function getResponseData(from: string, to: string, campaigns: strin
     ...agentStats(leads),
     sequence: z.array(seqRow).parse(seq.data ?? []),
     calls: z.array(callRow).parse(calls.data ?? [])
-      .map((c) => ({ ...c, agent_name: c.agent_id ? (names.get(c.agent_id) ?? `Usuario ${c.agent_id}`) : "Sin asignar" }))
+      .map((c) => ({ ...c, agent_name: c.agent_id ? agentLabel(names.get(c.agent_id), c.agent_id) : "Sin asignar" }))
       .filter((c) => c.outbound + c.missed_inbound > 0 && (!scope || c.agent_id === scope))
       .sort((a, b) => b.outbound - a.outbound),
   };
