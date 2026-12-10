@@ -7,7 +7,7 @@ import { AutoSubmitSelect } from "@visual/componentes/auto-submit-select";
 import { LocalTime } from "@visual/componentes/local-time";
 import { PrintButton } from "@base/acciones/report-actions";
 import { getAgentsSpend, type AgentSpendRow } from "@base/datos/agent-budget";
-import { getCrmUsers } from "@base/datos/report";
+import { getCrmUsers } from "@base/datos/crm-users";
 import { getFixedLines } from "@base/datos/campaign-lines";
 import { rangePresets, resolveRange } from "@base/datos/metrics";
 import { refreshMetaSpendIfStale } from "@base/conexiones/meta/live";

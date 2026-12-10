@@ -10,7 +10,7 @@ import { DeletePaymentButton, PaymentUploader, type PaymentActions } from "@base
 import { buildAgentBudget, parseBudget, summarize, type AgentBudget, type BudgetLine } from "@base/datos/agent-budget";
 import { listPayments, type Payment } from "@base/datos/payments";
 import { getLiveCpl, type Freshness } from "@base/datos/live";
-import { getCrmUsers } from "@base/datos/report";
+import { getCrmUsers } from "@base/datos/crm-users";
 import { getCampaignOptions, rangePresets, resolveRange } from "@base/datos/metrics";
 import { getFixedLines } from "@base/datos/campaign-lines";
 import { refreshMetaSpendIfStale } from "@base/conexiones/meta/live";

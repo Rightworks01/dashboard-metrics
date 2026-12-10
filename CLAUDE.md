@@ -157,18 +157,13 @@ parámetro: `getCampaignOptions(from, to, agentId)`). 2) La 2 solo usa de la 1 t
   sin CRON_SECRET. Admin (`sincronizar`): sin espera y con cifras. El resto: espera compartida (`takeSyncSlot` en
   `capa1-base/conexiones/sync-cooldown.ts`, `sync_state.manual_sync_<job>_at`; GHL 10 min, Meta 2 min), Meta `syncMetaAds(2)` y
   resumen sin cifras («Listo: gasto de Meta y CPL al día.»). Si la conexión se corta, el botón avisa y recarga la página al minuto.
-- **Reportes** (solo `is_admin`, menú Administración): 4 pestañas (`report-tabs.tsx`) en este orden: Presupuesto por agente
-  (`/reportes`) · Gasto por agente (`/reportes/agentes`) · Campañas e inversión (`/reportes/campanas`) · Seguimiento en el CRM.
-- **Reporte «Campañas e inversión»** (`/reportes/campanas`, antes en `/reportes`; migración `report`; solo rendimiento, sin saldo de
-  presupuesto): formulario (`report-form.tsx`, GET:
-  `fuente`=empresa|paquete|cliente|compartida, `inv`/`monto`/`agente` repetidos, `vmin`/`vmax`, `g=1`) → `buildReport`
-  (`capa1-base/datos/report.ts`) con rollups + `report_agents` (por agente: leads, ≤5 min, sin contacto +24 h, citas, asistió, ganados,
-  valor) + `report_wins`. Valor de un ganado = `won_values.value` (lo carga un ADMIN en la lista de Ganados del reporte,
-  Server Action `capa3-cuentas/acciones.ts` → `capa1-base/datos/won-values.ts`) > `opportunities.value` de GHL > sin valor. Sin valor: punto de equilibrio
-  (inversión ÷ ganados) y, si se da rango, escenarios bajo/esperado/alto. Inversionistas: % por monto; recuperado
-  proporcional y "según quién cerró" (ganados del agente vinculado; los no vinculados se reparten el resto). Resumen en
-  texto + avisos. PDF = `window.print()` con estilos `@media print` en `capa2-visual/estilos/globals.css` (siempre claro; menú y formulario
-  ocultos); CSV en `/reportes/campanas/csv` (mismos parámetros, BOM UTF-8 para Excel).
+- **Reportes** (solo `is_admin`, menú Administración): 3 pestañas (`report-tabs.tsx`) en este orden: Presupuesto por agente
+  (`/reportes`) · Gasto por agente (`/reportes/agentes`) · Seguimiento en el CRM.
+- **Reporte «Campañas e inversión» RETIRADO** (2026-12-10, a pedido de la dueña): daba cifras distintas a las de consumo
+  (por defecto solo campañas activas y contaba el gasto de campañas sin leads) y confundía. Se borraron la página, su CSV,
+  `report-form.tsx`, `datos/report.ts` (`getCrmUsers` pasó a `datos/crm-users.ts`), `won-values.ts` y la acción
+  `saveWinValue`. `/reportes/campanas` redirige a `/reportes`. En la DB quedan sin uso `report_agents`, `report_wins` y la
+  tabla `won_values` (con los valores cargados). No reintroducir sin pedirlo.
 - **Reporte de seguimiento en el CRM** (`/reportes/seguimiento`, última pestaña de Reportes,
   `report-tabs.tsx`; mismo permiso `reportes`; migración `followup_report`): `buildFollowupReport` (`capa1-base/datos/followup.ts`)
   con `leads_list` + `followup_lead_activity` (por lead: mensajes humanos/automáticos/del lead, llamadas salientes/contestadas/
@@ -359,7 +354,7 @@ parámetro: `getCampaignOptions(from, to, agentId)`). 2) La 2 solo usa de la 1 t
   · Pendiente aparte: Meta cuenta como lead también los avisos que GHL le devuelve (píxel / API de conversiones), lo que puede
   duplicar «Meta reporta». En CB se arregló contando solo el formulario instantáneo; aquí NO se aplicó porque las campañas de
   landing quedarían en 0. Revisar con datos reales por tipo de campaña antes de cambiar `toRow` en `conexiones/meta/sync.ts`.
-- **Demografía al final de los dos reportes** (y en sus CSV): `StateDemographics` y `AgeDemographics`
+- **Demografía al final del reporte de seguimiento** (y en su CSV): `StateDemographics` y `AgeDemographics`
   (`capa2-visual/componentes/state-demographics.tsx`) con 4 tarjetas (más leads, más respondieron, más con cita, mejor
   puntaje) y tabla ordenada por puntaje. Puntaje = `PUNTOS_RESPUESTA` (1) por lead que respondió + `PUNTOS_CITA` (3) por
   lead con cita (`capa1-base/util/demografia.ts`). Estados: `getLeadsByState`. Edad: `getLeadsByAge`
@@ -377,7 +372,7 @@ parámetro: `getCampaignOptions(from, to, agentId)`). 2) La 2 solo usa de la 1 t
   API (Survey 5 ya no recibe envíos), así que el campo oculto del survey no se llena: el custom field "Meta Campaign ID"
   (`ZM500RkE5yDJXR9vRg4s`) lo tiene que enviar la landing con el `utm_id` (pendiente de quien la mantiene).
 - Rango por defecto los primeros 7 días del mes (`EARLY_MONTH_DAYS` en `resolveRange`): últimos 30 días, no "este mes".
-- Los dos reportes muestran en el encabezado (y en el CSV) los NOMBRES de las campañas filtradas (vacío = todas).
+- El reporte de seguimiento muestra en el encabezado (y en el CSV) los NOMBRES de las campañas filtradas (vacío = todas).
 - **Agente asignado después de crear el contacto**: GHL suele asignar (rotación/workflow) segundos DESPUÉS del
   ContactCreate, así que el webhook lo guardaba sin agente. Ahora `handleGhlEvent` (`capa1-base/conexiones/ghl/webhook.ts`)
   vuelve a pedirlo con `after()` a los 20 s y 50 s si llegó sin `assignedTo`, y cada mensaje entrante/saliente por webhook

@@ -1,13 +1,12 @@
 import Link from "next/link";
 
-export type ReportTab = "presupuesto" | "agentes" | "campanas" | "seguimiento";
+export type ReportTab = "presupuesto" | "agentes" | "seguimiento";
 
 /** Pestañas de Reportes. `query` = from/to/camp para conservar período y campañas al cambiar. */
 export function ReportTabs({ active, query }: { active: ReportTab; query: string }) {
   const tabs = [
     { key: "presupuesto", href: "/reportes", label: "Presupuesto por agente" },
     { key: "agentes", href: "/reportes/agentes", label: "Gasto por agente" },
-    { key: "campanas", href: "/reportes/campanas", label: "Campañas e inversión" },
     { key: "seguimiento", href: "/reportes/seguimiento", label: "Seguimiento en el CRM" },
   ] as const;
   return (
