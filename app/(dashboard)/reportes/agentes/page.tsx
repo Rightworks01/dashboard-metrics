@@ -76,11 +76,11 @@ export default async function GastoPorAgentePage({ searchParams }: { searchParam
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1fr_auto] lg:items-end">
           <label className="block text-sm">
             <span className="mb-1 block font-medium text-ink">Desde</span>
-            <input type="date" name="from" defaultValue={from} max={today} className={input} />
+            <input key={`from-${from}`} type="date" name="from" defaultValue={from} max={today} className={input} />
           </label>
           <label className="block text-sm">
             <span className="mb-1 block font-medium text-ink">Hasta</span>
-            <input type="date" name="to" defaultValue={to} max={today} className={input} />
+            <input key={`to-${to}`} type="date" name="to" defaultValue={to} max={today} className={input} />
           </label>
           <label className="block text-sm">
             <span className="mb-1 block font-medium text-ink">Gasto por línea de trabajo</span>

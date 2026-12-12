@@ -149,11 +149,11 @@ export async function BudgetScreen({ params, mode, ownAgentId, paymentActions }:
         </label>
         <label className="block text-sm">
           <span className="mb-1 block font-medium text-ink">Desde</span>
-          <input type="date" name="from" defaultValue={from} max={today} className={input} />
+          <input key={`from-${from}`} type="date" name="from" defaultValue={from} max={today} className={input} />
         </label>
         <label className="block text-sm">
           <span className="mb-1 block font-medium text-ink">Hasta</span>
-          <input type="date" name="to" defaultValue={to} max={today} className={input} />
+          <input key={`to-${to}`} type="date" name="to" defaultValue={to} max={today} className={input} />
         </label>
         <label className="block text-sm">
           <span className="mb-1 block font-medium text-ink">Gasto por línea de trabajo</span>

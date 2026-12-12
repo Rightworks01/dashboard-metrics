@@ -44,10 +44,10 @@ export async function PageHeader({ title, description, from, to, path, scope, op
         {/* En celular: desde → hasta + Aplicar en una sola fila (fechas flexibles) */}
         <form action={path} className="grid w-full grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)_auto] items-center gap-2 text-sm sm:flex sm:w-auto">
           {scope?.param && <input type="hidden" name="camp" value={scope.param} />}
-          <input type="date" name="from" defaultValue={from} max={today} aria-label="Desde"
+          <input key={`from-${from}`} type="date" name="from" defaultValue={from} max={today} aria-label="Desde"
             className="min-w-0 rounded-lg border border-line bg-surface px-2 py-1.5 text-ink shadow-sm outline-none focus:border-accent sm:px-2.5" />
           <span className="text-ink-3">→</span>
-          <input type="date" name="to" defaultValue={to} max={today} aria-label="Hasta"
+          <input key={`to-${to}`} type="date" name="to" defaultValue={to} max={today} aria-label="Hasta"
             className="min-w-0 rounded-lg border border-line bg-surface px-2 py-1.5 text-ink shadow-sm outline-none focus:border-accent sm:px-2.5" />
           <button type="submit" className="rounded-lg bg-ink px-3 py-1.5 font-medium text-plane hover:opacity-90">Aplicar</button>
         </form>
